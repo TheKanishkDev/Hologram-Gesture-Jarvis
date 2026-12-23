@@ -7,31 +7,31 @@ const $ = id => document.getElementById(id);
 /* Floating app cards (NEXUS ring). x/y = centre % of viewport. */
 const APPS = [
   { id:'chrome', name:'Chrome', icon:'◎', accent:'#ffd166', x:50,   y:18, depth:.55,
-    status:'Google · web', url:'https://www.google.com', voice:['chrome','google','browser'],
+    status:'Google · web', url:'https://www.google.com', voice:['chrome','google','browser','crome','chrom'],
     desc:'The web, sir — search, browse and open anything in Chrome.' },
   { id:'mail', name:'Mail', icon:'✉', accent:'#ff7a6b', x:30.7, y:23.5, depth:.85,
-    status:'Gmail · inbox', url:'https://mail.google.com', voice:['mail','gmail','email','inbox'],
+    status:'Gmail · inbox', url:'https://mail.google.com', voice:['mail','gmail','email','inbox','mails','mirror','male'],
     desc:'Your Gmail inbox, sir — recruiter updates, interview mail and everything important.' },
   { id:'youtube', name:'YouTube', icon:'▶', accent:'#ff5a5a', x:69.3, y:23.5, depth:.85,
-    status:'Videos · channel', url:'https://www.youtube.com', voice:['youtube'],
+    status:'Videos · channel', url:'https://www.youtube.com', voice:['youtube','you tube','u tube','youtub'],
     desc:'YouTube, sir — your channel, demos and everything you watch.' },
   { id:'whatsapp', name:'WhatsApp', icon:'☎', accent:'#2ee6c8', x:24.6, y:41.6, depth:1,
-    status:'Chats · web', url:'https://web.whatsapp.com', voice:['whatsapp'],
+    status:'Chats · web', url:'https://web.whatsapp.com', voice:['whatsapp','whats app','whats up'],
     desc:'WhatsApp Web, sir — your chats on the big screen.' },
   { id:'soulsync', name:'SoulSync', icon:'♥', accent:'#ff8fc7', x:75.4, y:41.6, depth:1,
-    status:'Live · AI platform', url:'https://soul-sync-ai-ten.vercel.app', voice:['soulsync','soul sync'],
+    status:'Live · AI platform', url:'https://soul-sync-ai-ten.vercel.app', voice:['soulsync','soul sync','soul sink','sole sync'],
     desc:'SoulSync, sir — your live AI matrimonial platform.' },
   { id:'quorum', name:'Quorum', icon:'⬡', accent:'#9d7bff', x:26.6, y:62.5, depth:.9,
-    status:'Live · Raft lab', url:'https://quorum-frontend-sand.vercel.app', voice:['quorum'],
+    status:'Live · Raft lab', url:'https://quorum-frontend-sand.vercel.app', voice:['quorum','forum','quorum lab'],
     desc:'Quorum, sir — five nodes, one replicated log. Your distributed consensus lab.' },
   { id:'github', name:'GitHub', icon:'⌘', accent:'#dff6ff', x:73.4, y:62.5, depth:.9,
-    status:'Code · repos', url:'https://github.com/TheKanishkDev', voice:['github','git hub'],
+    status:'Code · repos', url:'https://github.com/TheKanishkDev', voice:['github','git hub','get hub','git'],
     desc:'GitHub, sir — your repositories and code.' },
   { id:'linkedin', name:'LinkedIn', icon:'in', accent:'#38e1ff', x:40.8, y:76, depth:.7,
-    status:'Profile · network', url:'https://www.linkedin.com/in/kanishkagupta1609/', voice:['linkedin','linked in'],
+    status:'Profile · network', url:'https://www.linkedin.com/in/kanishkagupta1609/', voice:['linkedin','linked in','link din','linked'],
     desc:'LinkedIn, sir — your profile and professional network.' },
   { id:'spotify', name:'Spotify', icon:'♫', accent:'#7dff8a', x:59.2, y:76, depth:.7,
-    status:'Music · playlists', url:'https://open.spotify.com', voice:['spotify','music'],
+    status:'Music · playlists', url:'https://open.spotify.com', voice:['spotify','music','spotty fy','spot if i'],
     desc:'Spotify, sir — your music and playlists.' },
 ];
 
@@ -98,6 +98,7 @@ function expandCard(i, announce = false) {
   $('expanded-desc').textContent = app.desc;
   $('btn-open-app').textContent = `OPEN ${app.name.toUpperCase()} ↗`;
   box.hidden = false; box.classList.remove('closing');
+  $('btn-open-app').classList.remove('attention');
   document.body.classList.add('card-open');
   if (announce) voice.speak(`${app.name}, sir. Say open app, or tap Open ${app.name}.`);
 }
@@ -125,8 +126,24 @@ addEventListener('pointermove', e => {
   ring.style.setProperty('--py', (e.clientY / innerHeight - .5).toFixed(3));
 });
 
+/* HUMAN CONVERSATION MODE: clean stage, only the avatar (video transform). */
+let cleanMode = false, cleanBoost = 1;
+function enterClean() {
+  cleanMode = true;
+  document.body.classList.add('human-clean');
+  $('clean-hint').hidden = false;
+  $('transcript').textContent = 'I am listening, sir…';
+}
+function exitClean(announce = false) {
+  if (!cleanMode) return;
+  cleanMode = false;
+  document.body.classList.remove('human-clean');
+  $('clean-hint').hidden = true;
+  if (announce) voice.speak('Everything is back, sir.');
+}
 function selectModel(i, announce = false) {
   currentIndex = (i + MODELS.length) % MODELS.length;
+  if (MODELS[currentIndex].id === 'human') enterClean(); else exitClean();
   if (current) { scene.remove(current.group); dispose(current.group); }
   current = MODELS[currentIndex].build();
   current.baseScale = current.group.scale.x || 1;
@@ -146,8 +163,17 @@ function dispose(obj) {
   obj.traverse(o => { o.geometry?.dispose(); o.material?.dispose?.(); });
 }
 function openApp(label, url) {
-  voice.speak(`Opening ${label}, sir.`);
-  window.open(url, '_blank', 'noopener');
+  const win = window.open(url, '_blank', 'noopener');
+  if (win) { voice.speak(`Opening ${label}, sir.`); return true; }
+  /* Chrome blocks tabs opened without a click (voice counts as no click).
+     The expanded card stays up with a big pulsing OPEN button to pinch. */
+  $('btn-open-app').classList.add('attention');
+  voice.speak(`Popup blocked, sir. Pinch the open button, or say open app again.`);
+  return false;
+}
+function openCardAndApp(i) {
+  expandCard(i);                                   // visibly full screen first
+  openApp(APPS[i].name, APPS[i].url);              // then the real app tab
 }
 
 /* ---------- clock ---------- */
@@ -203,18 +229,22 @@ const voice = new VoiceEngine({
 
 function handleCommand(raw) {
   const cmd = raw.replace(/^jarvis[, ]*/, '');
+  if (cleanMode && /show (the )?cards|show everything|bring.*back|exit|go back|^back$|normal mode|hud/.test(cmd))
+    return exitClean(true);
   for (let i = 0; i < APPS.length; i++)
-    if (APPS[i].voice.some(v => cmd.includes('open ' + v))) return expandCard(i, true);
+    if (APPS[i].voice.some(v => cmd.includes('open ' + v) ||
+        cmd.includes('launch ' + v) || cmd === v)) { exitClean(); return openCardAndApp(i); }
   for (let i = 0; i < MODELS.length; i++)
     if (MODELS[i].voice.some(v => cmd.includes(v))) return selectModel(i, true);
   if (/^(close|back|dismiss|band karo)/.test(cmd) && expandedCard !== null)
     return closeCard(true);
+  if (cleanMode && /^(close|dismiss|band karo)/.test(cmd)) return exitClean(true);
   if (/open (the )?app|launch it/.test(cmd) && expandedCard !== null)
     return openApp(APPS[expandedCard].name, APPS[expandedCard].url);
   for (let i = 0; i < APPS.length; i++)
     if (APPS[i].voice.some(v => cmd.includes('show ' + v) ||
         new RegExp(`\\b${v}\\b.*\\b(open|kholo)\\b`).test(cmd)))
-      return expandCard(i, true);
+      { exitClean(); return openCardAndApp(i); }
   if (/next|swipe right/.test(cmd)) return selectModel(currentIndex + 1, true);
   if (/previous|back|swipe left/.test(cmd)) return selectModel(currentIndex - 1, true);
   if (/explode|assemble/.test(cmd)) return toggleExplode(true);
@@ -245,8 +275,18 @@ async function startVoice() {
 
 /* ---------- gestures ---------- */
 const cursorEl = $('cursor');
+const trail = [0, 1, 2].map(i => {
+  const el = document.createElement('div');
+  el.className = 'trail-dot'; el.hidden = true;
+  el.style.opacity = String(0.5 - i * 0.14);
+  el.style.width = el.style.height = `${18 - i * 4}px`;
+  document.body.appendChild(el);
+  return { el, x: innerWidth / 2, y: innerHeight / 2 };
+});
 const cursor = { x: innerWidth / 2, y: innerHeight / 2, tx: innerWidth / 2, ty: innerHeight / 2 };
 let pinchDown = false, lastPinchAt = 0, dwellEl = null, dwellSince = 0,
+    hoverCandidate = -1, hoverSince = 0, prevCursorPx = null, rotVel = { x: 0, y: 0 },
+    zoomDistSmooth = null,
     lastSwipeAt = 0, prevPalmX = null, prevTwoHand = null, compressing = false,
     fistSince = 0, fistArmedAt = 0, lastFistTriggerAt = 0,
     grabbingModel = false, grabT = 0, palmTrail = [];
@@ -255,9 +295,15 @@ const gestures = new GestureEngine($('camera'), $('landmarks'), {
   onHands: hands => {
     if (!hands.length) {
       cursorEl.hidden = true;
-      $('gesture-chip').hidden = true;
-      $('sys-gesture').textContent = '—';
-      prevPalmX = prevTwoHand = null;
+      document.querySelectorAll('.trail-dot').forEach(d => d.hidden = true);
+      const chip0 = $('gesture-chip');
+      chip0.hidden = false;
+      chip0.textContent = 'SHOW YOUR HAND TO THE CAMERA, SIR';
+      $('sys-gesture').textContent = 'NO HAND';
+      $('camera-caption').textContent = 'HAND TRACKING · NO HAND SEEN';
+      prevPalmX = prevTwoHand = null; prevCursorPx = null; zoomDistSmooth = null;
+      hoverCandidate = -1;
+      cardEls.forEach(el => { el.classList.remove('hover'); el.style.setProperty('--dwell', 0); });
       fistSince = 0;
       return;
     }
@@ -265,6 +311,7 @@ const gestures = new GestureEngine($('camera'), $('landmarks'), {
     cursor.tx = h.cursor.x * innerWidth;
     cursor.ty = h.cursor.y * innerHeight;
     cursorEl.hidden = false;
+    trail.forEach(d => d.el.hidden = false);
     compressing = h.fist && expandedCard === null;
     const now = performance.now();
 
@@ -272,7 +319,7 @@ const gestures = new GestureEngine($('camera'), $('landmarks'), {
     if (h.fist) {
       if (!fistSince) fistSince = now;
       if (now - fistSince >= 250 && !fistArmedAt) fistArmedAt = now;
-    } else if (h.openHand && fistArmedAt && now - fistArmedAt < 3000 &&
+    } else if (!cleanMode && h.openHand && fistArmedAt && now - fistArmedAt < 3000 &&
                now - lastFistTriggerAt > 1200) {
       lastFistTriggerAt = now; fistArmedAt = 0; fistSince = 0;
       expandedCard === null ? expandCard(focusedCard, true) : closeCard(true);
@@ -280,35 +327,71 @@ const gestures = new GestureEngine($('camera'), $('landmarks'), {
       fistArmedAt = 0; fistSince = 0;               // stale arm expires
     } else if (!h.fist && !fistArmedAt) fistSince = 0;
 
-    const gestureLabel = h.fist ? (fistArmedAt ? 'FIST — OPEN HAND TO ' +
-        (expandedCard === null ? 'EXPAND' : 'CLOSE') : 'FIST')
-      : h.openHand ? 'OPEN HAND' : h.pinch ? 'PINCH'
-      : hands.length > 1 ? 'TWO HANDS · ZOOM' : 'POINT';
-    $('sys-gesture').textContent = gestureLabel;
     const chip = $('gesture-chip');
-    chip.hidden = false; chip.textContent = gestureLabel;
+    chip.hidden = false;
 
-    /* Fingertip hover focuses a card. */
-    const hoverCard = document.elementFromPoint(cursor.x, cursor.y)?.closest('.app-card');
-    cardEls.forEach(el => el.classList.toggle('hover', el === hoverCard));
-    if (hoverCard && expandedCard === null && !h.fist) focusCard(+hoverCard.dataset.index);
+    /* Fingertip hover focuses a card — sticky: a new card must be hovered
+       deliberately (~220ms) before focus switches, so it never flickers
+       between neighbouring cards. Dwell bar on the card shows progress. */
+    const hoverCard = cleanMode ? null
+      : document.elementFromPoint(cursor.tx, cursor.ty)?.closest('.app-card');
+    cardEls.forEach(el => {
+      el.classList.toggle('hover', el === hoverCard);
+      if (el !== hoverCard) el.style.setProperty('--dwell', 0);
+    });
+    if (hoverCard && expandedCard === null && !h.fist) {
+      const idx = +hoverCard.dataset.index;
+      if (idx === focusedCard) {
+        hoverCandidate = -1;
+        hoverCard.style.setProperty('--dwell', 1);
+      } else {
+        if (hoverCandidate !== idx) { hoverCandidate = idx; hoverSince = now; }
+        const p = Math.min(1, (now - hoverSince) / 220);
+        hoverCard.style.setProperty('--dwell', p);
+        if (p >= 1) { focusCard(idx); hoverCandidate = -1; }
+      }
+    } else hoverCandidate = -1;
+
+    const focusedName = APPS[focusedCard].name;
+    const gestureLabel =
+      hands.length > 1 && h.pinch ? 'TWO-HAND PINCH · PULL APART / PUSH TOGETHER TO ZOOM'
+      : h.fist && fistArmedAt ? (expandedCard === null
+          ? `FIST DETECTED — NOW OPEN YOUR HAND TO EXPAND ${focusedName.toUpperCase()}`
+          : 'FIST DETECTED — NOW OPEN YOUR HAND TO CLOSE')
+      : h.fist ? 'FIST · HOLD A MOMENT…'
+      : h.pinch ? `PINCH · HOLDING ${MODELS[currentIndex].name} — DRAG TO ROTATE, RELEASE TO SETTLE`
+      : h.openHand ? (expandedCard === null
+          ? `OPEN HAND · ${focusedName.toUpperCase()} FOCUSED — FIST, THEN OPEN, TO EXPAND`
+          : 'OPEN HAND · FIST OR SWIPE TO CLOSE')
+      : hoverCard ? `POINT · ${APPS[+hoverCard.dataset.index].name.toUpperCase()} — FIST, THEN OPEN HAND, TO EXPAND`
+      : 'POINT · MOVE YOUR FINGER OVER A CARD';
+    $('sys-gesture').textContent = gestureLabel;
+    chip.textContent = gestureLabel;
+    $('camera-caption').textContent =
+      `HAND TRACKING · ${h.gesture === 'openHand' ? 'OPEN HAND' : h.gesture.toUpperCase()}`;
 
     // pinch: focus a card, click other buttons (edge-triggered, cooldown)
-    if (h.pinch && !pinchDown && now - lastPinchAt > 450) {
+    if (!cleanMode && h.pinch && !pinchDown && now - lastPinchAt > 450) {
       lastPinchAt = now;
-      const el = document.elementFromPoint(cursor.x, cursor.y)?.closest('button');
+      const el = document.elementFromPoint(cursor.tx, cursor.ty)?.closest('button');
       if (el?.classList.contains('app-card')) focusCard(+el.dataset.index);
       else if (el) el.click();
     }
-    // pinch-drag rotates (single hand; two hands pinch = zoom below)
-    if (h.pinch && pinchDown && hands.length === 1) {
-      view.rotY += (cursor.tx - cursor.x) * 0.004;
-      view.rotX = THREE.MathUtils.clamp(view.rotX + (cursor.ty - cursor.y) * 0.003, -0.9, 0.9);
-    }
+    // pinch-drag rotates: smoothed velocity of the filtered cursor, with a
+    // deadzone so a still pinch holds the hologram perfectly steady.
+    if (h.pinch && pinchDown && hands.length === 1 && prevCursorPx) {
+      const dx = cursor.tx - prevCursorPx.x, dy = cursor.ty - prevCursorPx.y;
+      rotVel.x += ((Math.abs(dx) < 0.7 ? 0 : dx) - rotVel.x) * 0.45;
+      rotVel.y += ((Math.abs(dy) < 0.7 ? 0 : dy) - rotVel.y) * 0.45;
+      view.rotY += rotVel.x * 0.0038;
+      view.rotX = THREE.MathUtils.clamp(view.rotX + rotVel.y * 0.003, -0.9, 0.9);
+    } else rotVel.x = rotVel.y = 0;
+    prevCursorPx = { x: cursor.tx, y: cursor.ty };
     pinchDown = h.pinch;
 
     // dwell select (cards: focus only; other buttons: click)
-    const hover = document.elementFromPoint(cursor.x, cursor.y)?.closest('button');
+    const hover = cleanMode ? null
+      : document.elementFromPoint(cursor.tx, cursor.ty)?.closest('button');
     if (hover && !h.pinch && !hover.classList.contains('app-card')) {
       if (hover !== dwellEl) { dwellEl = hover; dwellSince = now; }
       const p = Math.min(1, (now - dwellSince) / 900);
@@ -319,16 +402,12 @@ const gestures = new GestureEngine($('camera'), $('landmarks'), {
     /* Pinch grabs the central hologram itself: particles open/expand while
        held, pinch-drag rotates, release lets it settle back. */
     grabbingModel = h.pinch && expandedCard === null && !hover;
-    if (grabbingModel) {
-      chip.textContent = `PINCH · HOLDING ${MODELS[currentIndex].name}`;
-      $('sys-gesture').textContent = chip.textContent;
-    }
     cursorEl.classList.toggle('grabbing', grabbingModel);
 
     // swipe switches model (or closes an expanded card)
     palmTrail.push({ x: h.palm.x, t: now });
     while (palmTrail.length && now - palmTrail[0].t > 320) palmTrail.shift();
-    if (!h.pinch && !h.fist && now - lastSwipeAt > 900 && palmTrail.length > 2) {
+    if (!cleanMode && !h.pinch && !h.fist && now - lastSwipeAt > 900 && palmTrail.length > 2) {
       const dx = h.palm.x - palmTrail[0].x;
       if (Math.abs(dx) > 0.17) {
         lastSwipeAt = now; palmTrail = [];
@@ -340,17 +419,19 @@ const gestures = new GestureEngine($('camera'), $('landmarks'), {
 
     // two-hand zoom (pinch with both hands and pull apart / push together)
     if (hands.length > 1) {
-      const d = Math.hypot(hands[0].palm.x - hands[1].palm.x,
-                           hands[0].palm.y - hands[1].palm.y);
-      if (prevTwoHand) view.targetScale =
-        THREE.MathUtils.clamp(view.targetScale * (d / prevTwoHand), 0.45, 2.2);
-      prevTwoHand = d;
-      if (hands[0].pinch && hands[1].pinch) {
-        chip.textContent = 'TWO-HAND PINCH · ZOOM';
-        $('sys-gesture').textContent = chip.textContent;
-        grabbingModel = true;
+      const dRaw = Math.hypot(hands[0].palm.x - hands[1].palm.x,
+                              hands[0].palm.y - hands[1].palm.y);
+      zoomDistSmooth = zoomDistSmooth === null ? dRaw
+        : zoomDistSmooth + (dRaw - zoomDistSmooth) * 0.35;
+      if (prevTwoHand) {
+        const ratio = zoomDistSmooth / prevTwoHand;
+        if (Math.abs(ratio - 1) > 0.004)          // deadzone: steady hands, steady zoom
+          view.targetScale = THREE.MathUtils.clamp(
+            view.targetScale * THREE.MathUtils.clamp(ratio, 0.94, 1.06), 0.45, 2.2);
       }
-    } else prevTwoHand = null;
+      prevTwoHand = zoomDistSmooth;
+      if (hands[0].pinch && hands[1].pinch) grabbingModel = true;
+    } else { prevTwoHand = null; zoomDistSmooth = null; }
   },
   onError: () => {},
 });
@@ -399,6 +480,13 @@ $('btn-explode').addEventListener('click', () => toggleExplode());
 $('btn-reset').addEventListener('click', () => resetView());
 $('btn-fullscreen').addEventListener('click', toggleFullscreen);
 $('btn-help').addEventListener('click', () => $('help').showModal());
+$('guide-toggle').addEventListener('click', () => {
+  const g = $('gesture-guide');
+  g.classList.toggle('collapsed');
+  $('guide-toggle').textContent = g.classList.contains('collapsed') ? '+' : '—';
+});
+$('camera-box').addEventListener('click', () =>
+  $('camera-box').classList.toggle('mini'));
 $('btn-help-close').addEventListener('click', () => $('help').close());
 $('btn-gestures').addEventListener('click', () =>
   gesturesOn ? stopGestures() : startGestures());
@@ -422,7 +510,7 @@ addEventListener('wheel', e => {
     view.targetScale * (e.deltaY < 0 ? 1.08 : 0.93), 0.45, 2.2);
 }, { passive: true });
 addEventListener('keydown', e => {
-  if (e.key === 'Escape') closeCard();
+  if (e.key === 'Escape') expandedCard !== null ? closeCard() : exitClean(true);
   if (e.key === 'ArrowDown') { focusCard((focusedCard + 1) % APPS.length); cardEls[focusedCard].focus(); }
   if (e.key === 'ArrowUp') { focusCard((focusedCard + APPS.length - 1) % APPS.length); cardEls[focusedCard].focus(); }
   if (e.key === 'ArrowRight') selectModel(currentIndex + 1, true);
@@ -471,7 +559,12 @@ function frame(now) {
     } else lowFpsStreak = 0;
   }
 
-  if (!dragging && !pinchDown) view.rotY += view.velY * dt;
+  cleanBoost += ((cleanMode ? 1.38 : 1) - cleanBoost) * Math.min(1, dt * 3.2);
+  if (cleanMode && !dragging && !pinchDown) {
+    const face = Math.round(view.rotY / (Math.PI * 2)) * Math.PI * 2;
+    view.rotY += (face - view.rotY) * Math.min(1, dt * 2.2);  // avatar faces sir
+    view.rotX += (0.02 - view.rotX) * Math.min(1, dt * 2.2);
+  } else if (!dragging && !pinchDown) view.rotY += view.velY * dt;
   view.scale += ((compressing ? 0.55 : view.targetScale) - view.scale) * Math.min(1, dt * 7);
   grabT += ((grabbingModel ? 1 : 0) - grabT) * Math.min(1, dt * 6);
   explodeT += ((exploded ? 1 : grabT * 0.65) - explodeT) * Math.min(1, dt * 4);
@@ -480,7 +573,7 @@ function frame(now) {
     current.group.rotation.set(view.rotX, view.rotY, 0);
     /* Pinch-hold opens the hologram up: particles expand toward sir. */
     current.group.scale.setScalar(
-      view.scale * (1 + grabT * 0.38) * (current.baseScale || 1));
+      view.scale * cleanBoost * (1 + grabT * 0.38) * (current.baseScale || 1));
     /* Human avatar breathes and pulses while Jarvis speaks. */
     current.update?.(now / 1000, dt,
       voice.speaking || Boolean(window.speechSynthesis?.speaking));
@@ -498,9 +591,14 @@ function frame(now) {
   $('stat-rot').textContent = `${Math.round(THREE.MathUtils.radToDeg(view.rotY) % 360)}°`;
   $('stat-scale').textContent = `${Math.round(view.scale * 100)}%`;
 
-  cursor.x += (cursor.tx - cursor.x) * Math.min(1, dt * 18);
-  cursor.y += (cursor.ty - cursor.y) * Math.min(1, dt * 18);
+  cursor.x += (cursor.tx - cursor.x) * Math.min(1, dt * 16);
+  cursor.y += (cursor.ty - cursor.y) * Math.min(1, dt * 16);
   cursorEl.style.transform = `translate(${cursor.x}px,${cursor.y}px)`;
+  trail.forEach((dot, i) => {
+    const k = Math.min(1, dt * (11 - i * 3));
+    dot.x += (cursor.x - dot.x) * k; dot.y += (cursor.y - dot.y) * k;
+    dot.el.style.transform = `translate(${dot.x}px,${dot.y}px)`;
+  });
 
   renderer.render(scene, camera);
 }
