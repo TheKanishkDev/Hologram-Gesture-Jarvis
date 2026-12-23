@@ -93,11 +93,15 @@ export function classify(lm) {
   const wrist = lm[0];
   const curled = [8, 12, 16, 20].filter(tip =>
     dist(lm[tip], wrist) < dist(lm[tip - 2], wrist) * 1.05).length;
+  const extended = [8, 12, 16, 20].filter(tip =>
+    dist(lm[tip], wrist) > dist(lm[tip - 2], wrist) * 1.18).length;
+  const pinch = dist(lm[4], lm[8]) < 0.055;
   return {
     landmarks: lm,
     cursor: { x: 1 - lm[8].x, y: lm[8].y },          // mirrored index fingertip
-    pinch: dist(lm[4], lm[8]) < 0.055,
-    fist: curled >= 3 && dist(lm[4], lm[8]) >= 0.055,
+    pinch,
+    fist: curled >= 3 && !pinch,
+    openHand: extended >= 3 && curled === 0 && !pinch,
     palm: { x: 1 - lm[9].x, y: lm[9].y },
   };
 }
