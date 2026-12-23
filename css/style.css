@@ -53,7 +53,7 @@ button.ghost{background:transparent;border-color:rgba(143,184,201,.4);color:var(
 #model-stats span{font-size:9px;letter-spacing:.3em;color:var(--muted)}
 
 /* initialize */
-#initialize{position:fixed;left:50%;top:56%;transform:translate(-50%,-50%);
+#initialize{background:rgba(5,20,32,.92);position:fixed;left:50%;top:56%;transform:translate(-50%,-50%);
   width:min(480px,92vw);text-align:center;z-index:8;padding:30px 34px}
 #initialize h2{font-size:24px;letter-spacing:.12em;color:#fff;text-transform:none;font-weight:300}
 #initialize p{color:var(--muted);line-height:1.55;margin:14px 0;font-size:14.5px}
@@ -72,8 +72,8 @@ button.ghost{background:transparent;border-color:rgba(143,184,201,.4);color:var(
 .banner button{flex:none}
 
 /* voice bar + camera */
-#voice-bar{position:fixed;left:50%;bottom:132px;transform:translateX(-50%);z-index:7;
-  display:flex;gap:14px;align-items:center;max-width:92vw;
+#voice-bar{position:fixed;left:22px;bottom:186px;z-index:7;
+  display:flex;gap:14px;align-items:center;max-width:min(440px,62vw);
   background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:9px 20px}
 #listening-chip{color:var(--coral);letter-spacing:.25em;font-size:11px;white-space:nowrap;
   animation:pulse 1.6s ease-in-out infinite}
@@ -99,6 +99,9 @@ button.ghost{background:transparent;border-color:rgba(143,184,201,.4);color:var(
   border:2px solid var(--gold);border-radius:50%;z-index:20;pointer-events:none;
   box-shadow:0 0 16px rgba(255,209,102,.7)}
 #cursor::after{content:"";position:absolute;inset:9px;border-radius:50%;background:var(--gold)}
+#cursor.grabbing{border-color:var(--teal);box-shadow:0 0 26px rgba(46,230,200,.95);
+  width:34px;height:34px;margin:-17px 0 0 -17px}
+#cursor.grabbing::after{background:var(--teal);inset:12px}
 #dwell-ring{position:absolute;inset:-7px;border-radius:50%;
   background:conic-gradient(var(--teal) calc(var(--dwell,0)*1turn),transparent 0);
   -webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 3px),#000 calc(100% - 2px));
@@ -111,9 +114,73 @@ button.ghost{background:transparent;border-color:rgba(143,184,201,.4);color:var(
 #help ul{display:grid;gap:10px;line-height:1.5;font-size:14px;color:var(--muted);margin:0 0 20px 18px}
 #help strong{color:var(--ink)}
 
+/* floating app cards (NEXUS ring) — transform/opacity only, no blur */
+#card-ring{position:fixed;inset:0;z-index:4;pointer-events:none;perspective:1200px}
+.app-card{position:absolute;width:148px;height:92px;padding:0;pointer-events:auto;
+  background:linear-gradient(145deg,rgba(10,34,52,.82),rgba(4,16,28,.78));
+  border:1px solid color-mix(in srgb,var(--accent) 55%,transparent);
+  border-radius:14px;text-align:left;letter-spacing:normal;
+  transform:translate(-50%,-50%)
+    translate(calc(var(--px,0)*var(--depth,1)*10px),calc(var(--py,0)*var(--depth,1)*7px))
+    rotateY(var(--tilt-y,0deg)) rotateX(var(--tilt-x,0deg));
+  transition:transform .35s cubic-bezier(.2,.9,.25,1.2),border-color .2s,box-shadow .25s;
+  box-shadow:0 10px 34px rgba(0,0,0,.45),0 0 18px color-mix(in srgb,var(--accent) 22%,transparent) inset}
+.app-card:hover,.app-card.hover{border-color:var(--accent);
+  box-shadow:0 14px 40px rgba(0,0,0,.5),0 0 26px color-mix(in srgb,var(--accent) 45%,transparent)}
+.app-card.focused{border-color:var(--gold);
+  box-shadow:0 14px 44px rgba(0,0,0,.55),0 0 34px rgba(255,209,102,.45)}
+.app-card .card-inner{display:flex;flex-direction:column;gap:3px;height:100%;
+  padding:10px 14px;animation:card-in .8s cubic-bezier(.2,.9,.3,1.15) both,card-float 5.5s ease-in-out infinite}
+@keyframes card-in{from{opacity:0;transform:translateY(26px) scale(.82)}}
+@keyframes card-float{50%{transform:translateY(-6px)}}
+.app-card .card-icon{align-self:flex-start;flex:none;width:29px;height:29px;border-radius:50%;display:grid;place-items:center;
+  font-size:17px;color:var(--accent);border:1.5px solid var(--accent);
+  box-shadow:0 0 14px color-mix(in srgb,var(--accent) 55%,transparent)}
+.app-card .card-name{font-size:13.5px;letter-spacing:.22em;color:#fff;margin-top:2px}
+.app-card .card-status{font-size:10.5px;letter-spacing:.08em;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+body.card-open #card-ring{opacity:.25;transition:opacity .4s}
+
+#gesture-chip{position:fixed;left:22px;bottom:132px;z-index:7;
+  background:var(--panel);border:1px solid var(--gold);color:var(--gold);
+  border-radius:999px;padding:9px 18px;font-size:11px;letter-spacing:.28em}
+
+/* expanded card — cinematic zoom, honest open-in-new-tab */
+#card-expanded{position:fixed;inset:0;z-index:10;display:grid;place-items:center;
+  background:radial-gradient(ellipse at center,rgba(3,14,24,.55),rgba(1,5,10,.92) 78%)}
+#expanded-inner{width:min(680px,92vw);text-align:center;padding:52px 48px;
+  background:linear-gradient(160deg,rgba(10,36,56,.94),rgba(4,16,28,.96));
+  border:1.5px solid var(--accent,var(--cyan));border-radius:22px;
+  box-shadow:0 30px 90px rgba(0,0,0,.65),0 0 60px color-mix(in srgb,var(--accent,var(--cyan)) 35%,transparent);
+  animation:expand-in .55s cubic-bezier(.16,1.1,.3,1) both}
+@keyframes expand-in{from{opacity:0;transform:scale(.55) translateY(40px)}}
+#card-expanded.closing #expanded-inner{animation:expand-out .3s ease-in both}
+@keyframes expand-out{to{opacity:0;transform:scale(.7) translateY(30px)}}
+#expanded-icon{width:96px;height:96px;margin:0 auto;border-radius:50%;display:grid;
+  place-items:center;font-size:46px;color:var(--accent,var(--cyan));
+  border:2.5px solid var(--accent,var(--cyan));
+  box-shadow:0 0 44px color-mix(in srgb,var(--accent,var(--cyan)) 60%,transparent)}
+#expanded-name{font-size:44px;font-weight:300;letter-spacing:.3em;text-indent:.3em;
+  color:#fff;margin-top:24px}
+#expanded-status{font-size:12px;letter-spacing:.35em;color:var(--teal);margin-top:8px}
+#expanded-desc{color:var(--ink);font-size:16.5px;line-height:1.6;margin:22px auto 0;max-width:520px}
+#expanded-note{color:var(--muted);font-size:13px;line-height:1.55;margin:14px auto 0;max-width:480px}
+#expanded-actions{display:flex;gap:12px;justify-content:center;margin-top:30px;flex-wrap:wrap}
+#btn-open-app{padding:16px 34px;font-size:14px;border-color:var(--gold);color:var(--gold)}
+#btn-open-app:hover{background:rgba(255,209,102,.15);color:#fff}
+#btn-close-card{padding:16px 24px}
+
+@media (max-width:1500px){
+  .app-card{width:134px;height:84px}
+  .app-card .card-inner{padding:8px 12px;gap:2px}
+  .app-card .card-icon{width:25px;height:25px;font-size:13px}
+  .app-card .card-name{font-size:12.5px}
+}
 @media (max-width:900px){
   .side{display:none}
   #title-block h1{font-size:20px}
   #clock{font-size:22px}
   #camera-box{width:132px;bottom:170px}
+  .app-card{width:104px;height:72px}
+  .app-card .card-status{display:none}
+  #gesture-chip{bottom:170px}
 }
