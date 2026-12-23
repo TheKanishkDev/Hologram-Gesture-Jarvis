@@ -11,7 +11,11 @@
 //   movement-confirmation, so two hands merely being present never
 //   makes the hologram jump.
 // Pure state machine: no DOM, so the exact behaviour is unit-testable.
-export const EXPAND_MAX_SCALE = 2.6;
+/* Effectively unlimited (sir: "keep expanding maximum — no limit where
+   it stops"): repeated apart passes keep growing the size. 100000x is only
+   a numeric safety bound; rendering soft-compresses the visual scale
+   (main.js visualScale) so the model never engulfs the camera. */
+export const EXPAND_MAX_SCALE = 100000;
 export const EXPAND_MIN_SCALE = 0.65;
 const DEADZONE = 0.04;        // ignore the first 4% of distance change
 const CONFIRM_RATIO = 0.045;  // movement must pass this to count

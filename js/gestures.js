@@ -291,23 +291,29 @@ export const mapCursor = p => ({ x: remap(p.x, 0.14, 0.86), y: remap(p.y, 0.10, 
 const HOLD_MS = { pinch: 90, fist: 200, openHand: 200, point: 40 };
 
 /* Open-hand air swipe decision — pure, so guide behaviour is testable.
-   Needs: every sampled frame open-hand, mostly-horizontal travel,
-   enough distance AND velocity. Pointing/pinch/fist never qualify. */
+   Sir: swipe was missing. Causes fixed: it demanded EVERY frame open
+   (one misread frame killed it), 0.22 frame-widths of palm travel, and
+   a strict 2:1 horizontal ratio. Now: >=75% open frames with the hand
+   open at the end, 0.15 travel, 1.5:1 ratio, and either swipe velocity
+   or a long deliberate travel. Direction consistency still stops a
+   wiggle / return-to-centre from firing. Pointing/pinch/fist trails
+   (open=false throughout) never qualify. dx>0 = swipe right = next. */
 export function swipeDirection(trail, now) {
-  if (!trail || trail.length < 5 || !trail.every(p => p.open)) return 0;
+  if (!trail || trail.length < 5) return 0;
+  const openRatio = trail.filter(p => p.open).length / trail.length;
+  if (openRatio < 0.75 || !trail[trail.length - 1].open) return 0;
   const first = trail[0], last = trail[trail.length - 1];
   const dx = last.x - first.x, dy = last.y - first.y;
-  const dtMs = Math.max(1, now - first.t);
-  // Direction consistency: most segments must travel the same way, so
-  // a wiggle / return-to-centre never reads as a swipe.
+  const dtMs = Math.max(1, last.t - first.t);
   let same = 0, segs = 0;
   for (let i = 1; i < trail.length; i++) {
     const sx = trail[i].x - trail[i-1].x;
     if (Math.abs(sx) > 0.004) { segs++; if (Math.sign(sx) === Math.sign(dx)) same++; }
   }
-  if (segs && same / segs < 0.7) return 0;
-  if (Math.abs(dx) > 0.22 && Math.abs(dx) > Math.abs(dy) * 2.0 &&
-      Math.abs(dx) / dtMs > 0.0006) return dx > 0 ? 1 : -1;
+  if (segs && same / segs < 0.65) return 0;
+  const adx = Math.abs(dx);
+  if (adx > 0.15 && adx > Math.abs(dy) * 1.5 &&
+      (adx / dtMs > 0.00042 || adx > 0.27)) return dx > 0 ? 1 : -1;
   return 0;
 }
 

@@ -288,26 +288,34 @@ function dispose(obj) {
   obj.traverse(o => { o.geometry?.dispose(); o.material?.dispose?.(); });
 }
 /* Proper app opening — ANOTHER tab, Jarvis page stays open (sir's rule).
-   Gesture/voice window.open is popup-blocked (no user activation), so on
-   the INITIALIZE click we prime a named app window; later opens navigate
-   that window. If it was closed and popups are not allowed, we say so
-   clearly, expand the card and pulse its OPEN button — a real click on
-   it always opens the app tab. NEVER same-tab navigation. */
+   Gmail/WhatsApp/YouTube sever our handle to their tab (COOP), so one
+   primed tab only ever opened ONE app; the second said "Chrome blocked".
+   Now: a pool of spare primed tabs — every real click primes one spare,
+   every app open consumes one (per-app tabs, reopening focuses its tab).
+   If sir allows popups for this site once, fresh opens always work and
+   unlimited apps open. NEVER same-tab navigation. */
 const appWindow = new AppWindowManager();
 let openingApp = false, popupGuidanceShown = false;
-try { popupGuidanceShown = localStorage.getItem('jarvis-popup-guidance') === '1'; } catch {}
 function primeAppWindow() {
   const ok = appWindow.prime(APP_PLACEHOLDER);
-  if (ok) { try { window.focus(); } catch {} return true; }
-  if (!popupGuidanceShown) {
-    popupGuidanceShown = true;
-    try { localStorage.setItem('jarvis-popup-guidance', '1'); } catch {}
-    banner('Sir, Chrome blocked the app tab. Click the popup icon in the ' +
-      'address bar and choose “Always allow popups for this site”, then ' +
-      'press this button — apps will open in their own tab, Jarvis stays here.',
-      'OPEN APP TAB', () => primeAppWindow(), true);
-  }
-  return false;
+  if (ok) { try { window.focus(); } catch {} }
+  return ok;
+}
+/* Replenish the spare pool on any real click (one popup per click is all
+   Chrome allows; the pool caps itself). Capture phase so the spare is
+   ready before click handlers that open apps after the transition veil. */
+addEventListener('click', () => {
+  if (appWindow.spareCount < 2) primeAppWindow();
+}, true);
+function showPopupGuidance() {
+  if (popupGuidanceShown) return;
+  popupGuidanceShown = true;
+  banner('Sir, one-time setup so every app opens: click the popup-blocked ' +
+    'icon at the right end of Chrome’s address bar, choose “Always allow ' +
+    'popups and redirects from hologram-gesture-jarvis.vercel.app”, then ' +
+    'Done. After that Mail, WhatsApp, YouTube — all open in their own ' +
+    'tabs, Jarvis stays here.',
+    'PRIME APP TAB', () => primeAppWindow(), true);
 }
 function openApp(label, url) {
   if (openingApp) return true;
@@ -323,7 +331,7 @@ function openApp(label, url) {
   document.body.appendChild(veil);
   requestAnimationFrame(() => veil.classList.add('in'));
   setTimeout(() => {
-    const result = appWindow.open(url);
+    const result = appWindow.open(url, app?.id || label);
     veil.classList.remove('in');
     setTimeout(() => veil.remove(), 420);
     openingApp = false;
@@ -334,8 +342,8 @@ function openApp(label, url) {
       const i = APPS.findIndex(a => a.url === url);
       if (i >= 0) { expandCard(i); $('btn-open-app').classList.add('attention'); }
       voice.speak(`Sir, Chrome blocked the ${label} tab. Allow popups for ` +
-        `this site, then tap Open ${label}.`);
-      if (!popupGuidanceShown) primeAppWindow();
+        `this site once, then tap Open ${label}.`);
+      showPopupGuidance();
     }
   }, 560);
   return true;
@@ -829,10 +837,13 @@ const gestures = new GestureEngine($('camera'), $('landmarks'), {
        instead. Only a true open hand counts, so pointing or pinch-drag
        can never trigger it; distance + velocity + cooldown keep it stable. */
     palmTrail.push({ x: h.palm.x, y: h.palm.y, t: now, open: h.openHand });
-    while (palmTrail.length && now - palmTrail[0].t > 380) palmTrail.shift();
+    while (palmTrail.length && now - palmTrail[0].t > 550) palmTrail.shift();
+    /* Short 120ms open-hand settle (was 300ms — natural swipes starting
+       right away were missed) and 900ms cooldown (was 1600ms): one clear
+       swipe = one model change, repeat swipes still feel responsive. */
     if (h.openHand && hands.length === 1 && modeLock.allows('swipe') &&
-        now > expandSuppressUntil && now - lastSwipeAt > 1600 &&
-        openHandSince && now - openHandSince > 300) {
+        now > expandSuppressUntil && now - lastSwipeAt > 900 &&
+        openHandSince && now - openHandSince > 120) {
       const dir = swipeDirection(palmTrail, now);
       if (dir !== 0) {
         lastSwipeAt = now; palmTrail = [];
@@ -924,7 +935,7 @@ addEventListener('pointermove', e => {
 addEventListener('pointerup', () => { dragging = false; });
 addEventListener('wheel', e => {
   view.targetScale = THREE.MathUtils.clamp(
-    view.targetScale * (e.deltaY < 0 ? 1.08 : 0.93), 0.45, 2.6);
+    view.targetScale * (e.deltaY < 0 ? 1.08 : 0.93), 0.45, 100000);
   expandGesture.syncScale(view.targetScale);
   if (!expandMode && view.targetScale >= 1.55) enterExpand();
   else if (expandMode && view.targetScale <= 1.28) exitExpand(false, true);
@@ -1017,8 +1028,15 @@ function frame(now) {
     /* Pinch-hold opens the hologram up: particles expand toward sir. */
     modelEnter = Math.min(1, modelEnter + dt * 1.7);
     const enterEase = 1 - Math.pow(1 - modelEnter, 3);
+    /* Expand has no practical limit (sir's rule): gesture scale grows
+       pass after pass. Rendering soft-compresses past 2.6x — visual size
+       keeps growing with every pass but asymptotes before the model can
+       engulf the camera/clip, and the cards-inside grid stays readable.
+       The % readout still shows the true gesture scale. */
+    const visualScale = view.scale <= 2.6 ? view.scale
+      : 2.6 + 1.9 * (1 - Math.exp(-(view.scale - 2.6) / 6));
     current.group.scale.setScalar(
-      view.scale * cleanBoost * (1 + grabT * 0.38) * (current.baseScale || 1) *
+      visualScale * cleanBoost * (1 + grabT * 0.38) * (current.baseScale || 1) *
       (0.72 + 0.28 * enterEase));
     current.group.rotation.y += (1 - enterEase) * 0.9;   // sweep-in spin
     /* Human avatar breathes, mouth moves while Jarvis speaks, and the
