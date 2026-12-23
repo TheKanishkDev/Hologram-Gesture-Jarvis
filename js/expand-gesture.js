@@ -1,112 +1,165 @@
-// SIR'S EXPAND GESTURE (replaces two-fist-apart expand):
-//   1. Both hands as FISTS shown to the camera = ARM only. The system
-//      understands sir is ABOUT to expand; fists alone never expand,
-//      however far apart they move.
-//   2. Sir then OPENS both hands (all ten fingers) and moves them apart
-//      -> the hologram expands, following the hand distance.
-//   3. RATCHET: the size reached STAYS. Bringing the hands back together
-//      (or making fists again, or removing the hands) never shrinks it.
-//      A second pass — fists, open, apart — expands FURTHER from the
-//      size already reached. It never snaps back to normal between
-//      passes; only an explicit exit (voice "shrink/back", swipe, Esc)
-//      resets it, handled by the caller via reset().
+// SIR'S TWO-HAND EXPAND / SHRINK GESTURE:
+//   Bring BOTH hands into view and move them APART -> the hologram
+//   expands, following the hand distance. Move them TOGETHER -> it
+//   shrinks. No fist, no finger pose, no arming step: both hands visible
+//   plus apart/together movement is enough.
+//   The size reached STAYS when the hands stop or leave. Bring both
+//   hands again and move apart again -> it expands FURTHER from the
+//   size already reached (cumulative ratchet); move together -> it
+//   shrinks from there instead. Each pass anchors at the current size
+//   and the starting hand distance, with a deadzone and a short
+//   movement-confirmation, so two hands merely being present never
+//   makes the hologram jump.
 // Pure state machine: no DOM, so the exact behaviour is unit-testable.
 export const EXPAND_MAX_SCALE = 2.6;
-const GAIN = 0.55;          // one pass grows a lot, but not all the way
-const DEADZONE = 1.03;      // ignore the first 3% of apart-movement
-const ARM_GRACE_MS = 1400;  // armed survives brief classification flicker
+export const EXPAND_MIN_SCALE = 0.65;
+const DEADZONE = 0.04;        // ignore the first 4% of distance change
+const CONFIRM_RATIO = 0.045;  // movement must pass this to count
+const CONFIRM_MS = 90;        // ...and hold that direction this long
+const REANCHOR_MS = 1400;     // still two hands: re-anchor, no drift build-up
+const STILL_END_MS = 900;     // tracking pass ends when hands hold still
+const EXPONENT = 0.68;        // distance ratio -> scale, firm but not jumpy
+
+const clampScale = s => Math.min(EXPAND_MAX_SCALE,
+  Math.max(EXPAND_MIN_SCALE, s));
 
 export class ExpandGesture {
   constructor(scale = 1) {
-    this.state = 'idle';        // idle | armed | expanding
-    this.peakScale = scale;     // ratchet: size reached, never decreases
-    this.passStartScale = scale;
-    this.passStartDist = null;
+    this.state = 'idle';        // idle | candidate | tracking
+    this.currentScale = scale;  // size reached; held between passes
+    this.anchorScale = scale;   // size at the start of this pass
+    this.anchorDist = null;     // hand distance at the start of this pass
     this.distSmooth = null;
-    this.armedSince = 0;
-    this.lastArmedSeen = 0;     // last frame both fists were seen
+    this.candidateSince = 0;
+    this.confirmDir = 0;        // +1 apart, -1 together
+    this.confirmSince = 0;
+    this.lastMoveAt = 0;
+    this.lastMoveScale = scale;
+    this.direction = 0;         // last confirmed direction while tracking
   }
 
-  get active() { return this.state !== 'idle'; }
+  // Active = confirmed two-hand sizing owns tracking (mode lock).
+  get active() { return this.state === 'tracking'; }
+  get candidate() { return this.state === 'candidate'; }
 
   // Caller resets on explicit exit (voice shrink/back, swipe, Esc, reset
   // view, model switch) and syncs after voice/wheel scale changes.
   reset(scale = 1) {
     this.state = 'idle';
-    this.peakScale = scale;
-    this.passStartScale = scale;
-    this.passStartDist = null;
+    this.currentScale = scale;
+    this.anchorScale = scale;
+    this.anchorDist = null;
     this.distSmooth = null;
+    this.confirmDir = 0;
+    this.direction = 0;
   }
   syncScale(scale) {            // external change (voice expand / wheel)
-    if (this.state === 'idle') this.peakScale = scale;
+    if (this.state === 'tracking' && this.currentScale > 0)
+      this.anchorScale *= scale / this.currentScale;
+    else this.anchorScale = scale;
+    this.currentScale = scale;
   }
 
-  /* input: { twoFists, bothOpen, dist, scale, now }
+  #startCandidate(dist, scale, now) {
+    this.state = 'candidate';
+    this.currentScale = scale;
+    this.anchorScale = scale;
+    this.anchorDist = Math.max(0.05, dist);
+    this.distSmooth = dist;
+    this.candidateSince = now;
+    this.confirmDir = 0;
+    this.confirmSince = 0;
+    this.direction = 0;
+  }
+
+  #desiredScale() {
+    const ratio = this.distSmooth / this.anchorDist;
+    const change = ratio - 1;
+    const effective = Math.abs(change) <= DEADZONE ? 1
+      : 1 + Math.sign(change) * (Math.abs(change) - DEADZONE);
+    return clampScale(this.anchorScale * Math.pow(effective, EXPONENT));
+  }
+
+  /* input: { twoHands, dist, scale, now }
      dist  = palm-to-palm distance (normalized), or null if <2 hands.
-     scale = caller's current target scale (source of truth on entry).
-     returns { state, scale, event } — scale is the size to apply; it
-     NEVER decreases inside a pass or between passes. */
-  update({ twoFists = false, bothOpen = false, dist = null,
-           scale = this.peakScale, now = 0 } = {}) {
-    let event = null;
+     scale = caller's current target scale (source of truth between
+             passes, so voice/wheel changes are honoured).
+     returns { state, scale, event, direction } — scale is the size to
+     apply. It grows while hands move apart, shrinks while they move
+     together, and holds exactly where it reached when they stop. */
+  update({ twoHands = false, dist = null,
+           scale = this.currentScale, now = 0 } = {}) {
+    if (!twoHands || !(dist > 0)) {
+      // One hand / no hands: pass ends, size held exactly as reached.
+      const was = this.state;
+      this.state = 'idle';
+      this.anchorDist = null;
+      this.distSmooth = null;
+      this.confirmDir = 0;
+      this.direction = 0;
+      if (was === 'idle') this.currentScale = scale;
+      return { state: this.state, scale: this.currentScale,
+               event: was === 'tracking' ? 'pass-end' : null,
+               direction: 0 };
+    }
 
     if (this.state === 'idle') {
-      this.peakScale = Math.max(this.peakScale, scale);
-      if (twoFists) {
-        this.state = 'armed';
-        this.armedSince = now;
-        this.lastArmedSeen = now;
-        event = 'armed';
-      }
-      return { state: this.state, scale: this.peakScale, event };
+      this.#startCandidate(dist, scale, now);
+      return { state: this.state, scale: this.currentScale,
+               event: 'candidate', direction: 0 };
     }
 
-    if (this.state === 'armed') {
-      if (twoFists) this.lastArmedSeen = now;
-      if (bothOpen && dist > 0) {
-        // Pass begins: anchor at the size ALREADY reached (ratchet) and
-        // at the distance the open hands start from. No jump.
-        this.state = 'expanding';
-        this.passStartScale = this.peakScale;
-        this.passStartDist = Math.max(0.08, dist);
-        this.distSmooth = dist;
-        event = 'expanding';
-      } else if (!twoFists && now - this.lastArmedSeen > ARM_GRACE_MS) {
-        this.state = 'idle';    // fists gone, hands never opened: disarm
-        event = 'disarmed';
+    this.distSmooth = this.distSmooth === null ? dist
+      : this.distSmooth + (dist - this.distSmooth) * 0.35;
+
+    if (this.state === 'candidate') {
+      // Two hands present but not deliberately moving: keep re-anchoring
+      // at the current size/distance so presence alone changes nothing.
+      if (now - this.candidateSince > REANCHOR_MS) {
+        this.#startCandidate(this.distSmooth, scale, now);
+        return { state: this.state, scale: this.currentScale,
+                 event: null, direction: 0 };
       }
-      // Fists apart/together while armed: scale untouched, by design.
-      return { state: this.state, scale: this.peakScale, event };
+      const ratio = this.distSmooth / this.anchorDist;
+      const dir = ratio > 1 + CONFIRM_RATIO ? 1
+        : ratio < 1 - CONFIRM_RATIO ? -1 : 0;
+      if (dir === 0) { this.confirmDir = 0; this.confirmSince = 0; }
+      else if (dir !== this.confirmDir) {
+        this.confirmDir = dir;
+        this.confirmSince = now;
+      } else if (now - this.confirmSince >= CONFIRM_MS) {
+        this.state = 'tracking';
+        this.direction = dir;
+        this.lastMoveAt = now;
+        this.currentScale = this.#desiredScale();
+        this.lastMoveScale = this.currentScale;
+        return { state: this.state, scale: this.currentScale,
+                 event: 'tracking-start', direction: dir };
+      }
+      return { state: this.state, scale: this.currentScale,
+               event: null, direction: 0 };
     }
 
-    // expanding
-    if (twoFists) {
-      // Sir closes both hands into fists again = re-arm for the next
-      // pass. Size reached stays exactly where it is.
-      this.state = 'armed';
-      this.armedSince = now;
-      this.lastArmedSeen = now;
-      this.passStartDist = null;
+    // tracking: apart expands, together shrinks, following the hands.
+    const desired = this.#desiredScale();
+    if (Math.abs(desired - this.currentScale) > 0.0015)
+      this.direction = desired > this.currentScale ? 1 : -1;
+    if (Math.abs(desired - this.lastMoveScale) > 0.01) {
+      this.lastMoveScale = desired;
+      this.lastMoveAt = now;
+    } else if (now - this.lastMoveAt > STILL_END_MS) {
+      // Hands held still at the reached size: pass ends, size latched.
+      // The next both-hands movement anchors from here (cumulative).
+      this.state = 'idle';
+      this.anchorDist = null;
       this.distSmooth = null;
-      return { state: this.state, scale: this.peakScale, event: 'rearmed' };
+      this.confirmDir = 0;
+      this.direction = 0;
+      return { state: this.state, scale: this.currentScale,
+               event: 'pass-end', direction: 0 };
     }
-    if (bothOpen && dist > 0) {
-      this.distSmooth = this.distSmooth === null ? dist
-        : this.distSmooth + (dist - this.distSmooth) * 0.35;
-      const ratio = this.distSmooth / this.passStartDist;
-      if (ratio > DEADZONE) {
-        const desired = this.passStartScale * (1 + (ratio - 1) * GAIN);
-        // Ratchet: only ever grow within the pass.
-        this.peakScale = Math.min(EXPAND_MAX_SCALE,
-          Math.max(this.peakScale, desired));
-      }
-      return { state: this.state, scale: this.peakScale, event };
-    }
-    // Hands lost / one hand / pointing / pinch: pass ends, size latched.
-    this.state = 'idle';
-    this.passStartDist = null;
-    this.distSmooth = null;
-    return { state: this.state, scale: this.peakScale, event: 'pass-end' };
+    this.currentScale = desired;
+    return { state: this.state, scale: this.currentScale,
+             event: null, direction: this.direction };
   }
 }

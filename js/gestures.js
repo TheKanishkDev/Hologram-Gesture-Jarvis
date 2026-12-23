@@ -123,7 +123,7 @@ export function classify(lm) {
     });
   const curled = fingers.filter(f => f.curled).length;
   const extended = fingers.filter(f => f.extended).length;
-  // Thumb too: sir's expand needs BOTH hands fully open, all ten fingers.
+  // Thumb state too, for a reliable fully-open-hand classification.
   const thumbBend = angleAt(lm[2], lm[3], lm[4]);
   const thumbExtended = thumbBend > 2.35 &&
     dist(lm[2], lm[4]) / handSize > 0.42;
@@ -151,7 +151,7 @@ export function classify(lm) {
     fist: indexCurled && curled >= 3 && !pinch,
     openHand: extended >= 3 && curled === 0 && !pinch,
     thumbExtended,
-    // Fully open hand for the expand gesture: fingers + thumb out.
+    // Fully open hand: fingers + thumb out.
     // >=3 (not 4): the pinky under-detects on real hands; curled===0
     // still guarantees no finger is folded shut.
     allFingersOpen: extended >= 3 && curled === 0 && thumbExtended && !pinch,
@@ -255,7 +255,7 @@ export function swipeDirection(trail, now) {
 }
 
 /* One hand's gesture state machine (hysteresis + hold times). Used for
-   both hands so "both fists" is detected as reliably as one fist. */
+   both hands so two-hand sizing sees both palms reliably. */
 class GestureState {
   constructor() { this.state = 'point'; this.candidate = null; this.since = 0; }
   desired(h) {

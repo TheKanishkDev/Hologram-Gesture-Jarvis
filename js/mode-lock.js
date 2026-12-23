@@ -1,10 +1,11 @@
 // SIR'S RULE: ONE tracking at a time, never mix. A gesture mode owns the
 // hand until it completes/releases — while pinch-carrying a card, model
 // rotate / swipe / fist / zoom are all locked out, and likewise for
-// fist-freeze, expand (fists arm -> open apart) and pinch-model.
+// fist-freeze, two-hand expand/shrink and pinch-model.
 export class ModeLock {
   constructor() { this.mode = null; }
-  // Acquire (or upgrade fist -> expand: second fist arms expansion).
+  // Acquire (or upgrade fist -> expand when the second hand joins for
+  // two-hand sizing; the fist itself never arms anything).
   acquire(mode) {
     if (!this.mode || this.mode === mode) { this.mode = mode; return true; }
     if (this.mode === 'fist' && mode === 'expand') {
@@ -31,7 +32,7 @@ export class ModeLock {
     if (action === 'zoom')
       return this.mode === 'expand';
     if (action === 'fist')
-      return this.mode === 'fist' || this.mode === 'expand';
+      return this.mode === 'fist';
     return owner !== null && this.mode === owner;
   }
 }
