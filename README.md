@@ -68,7 +68,7 @@ camera/mic work). Opening via `file://` will NOT get camera/mic.
   Replies are short, spoken in the closest calm British male voice,
   address sir, and show in the transcript while the mouth moves
 - Expand / shrink gesture: bring BOTH hands and move them apart to
-  expand following hand distance; move them together to shrink. No fist
+  expand big in one apart pass; move them together to shrink back in one pass. No fist
   or finger pose needed. The size reached STAYS when hands stop or
   leave — both hands apart again expands further from there
   (cumulative), together shrinks from there. Past the threshold the HUD
