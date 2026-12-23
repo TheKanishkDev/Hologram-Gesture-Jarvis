@@ -482,7 +482,7 @@ export const MODELS = [
     build: arcReactor, voice: ['arc reactor', 'reactor'] },
   { id: 'globe', tab: 'EARTH GLOBE', name: 'EARTH GLOBE', sub: 'ORBITAL DATA VIEW',
     facts: ['Surface data nodes', 'Live data arcs with travelling pulses', 'Satellite in inclined orbit'],
-    build: earthGlobe, voice: ['earth globe', 'globe', 'earth', 'glow', 'global'] },
+    build: earthGlobe, voice: ['earth globe', 'globe', 'earth'] },
   { id: 'suit', tab: 'IRON SUIT', name: 'IRON SUIT', sub: 'MARK VII ARMOUR',
     facts: ['Exploded view available', 'Repulsor flight system', 'Chest arc reactor'],
     build: ironSuit, voice: ['iron suit', 'suit', 'armour', 'armor'] },
@@ -496,5 +496,5 @@ export const MODELS = [
     facts: ['Say “Jarvis, switch to human”', 'Chest core pulses while Jarvis speaks',
             'Pinch to grab, drag to rotate'],
     build: humanAvatar,
-    voice: ['switch to human', 'human avatar', 'show human', 'human form', 'human', 'hue man', 'human mode'] },
+    voice: ['switch to human', 'human avatar', 'show human', 'human form', 'human mode', 'human'] },
 ];

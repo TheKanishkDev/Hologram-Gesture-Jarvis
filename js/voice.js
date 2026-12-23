@@ -21,7 +21,7 @@ const WORD_FIXES = [
   [/\b(chalao|chala do)\b/g, 'open'],
   // app / model mishearings
   [/\b(you tube|u tube|youtub|you tub)\b/g, 'youtube'],
-  [/\b(whats app|whats up|watsapp|whatsap)\b/g, 'whatsapp'],
+  [/\b(whats app|watsapp|whatsap)\b/g, 'whatsapp'],
   [/\b(soul sink|sole sync|soul sing)\b/g, 'soulsync'],
   [/\b(get hub|git hub|githab)\b/g, 'github'],
   [/\b(link din|linked in|linkdin)\b/g, 'linkedin'],
@@ -29,7 +29,6 @@ const WORD_FIXES = [
   [/\b(crome|chrom|krome)\b/g, 'chrome'],
   [/\b(g mail|jee mail)\b/g, 'gmail'],
   [/\b(hue man|hyuman)\b/g, 'human'],
-  [/\b(glow|global|glob)\b/g, 'globe'],
   [/मेल/g, 'mail'],
 ];
 const APP_WORDS = ['chrome', 'gmail', 'mail', 'youtube', 'whatsapp', 'soulsync',
@@ -99,14 +98,14 @@ export class VoiceEngine {
     const score = v => {
       const name = v.name.toLowerCase(), lang = v.lang.toLowerCase();
       let s = 0;
-      if (lang.startsWith('en-gb')) s += 50;
-      else if (lang.startsWith('en-in')) s += 18;
+      if (lang.startsWith('en-gb')) s += 22;
+      else if (lang.startsWith('en-in')) s += 14;
       else if (lang.startsWith('en')) s += 10;
       // Known calm British / natural male voices, best first.
       if (/ryan/.test(name)) s += 45;
       if (/thomas|george|daniel|arthur|oliver|brian|christopher|eric|guy|davis|steffan|andrew/.test(name)) s += 35;
       if (/google uk english male/.test(name)) s += 40;
-      if (/natural|neural|online/.test(name)) s += 30;   // smooth, not robotic
+      if (/natural|neural|online/.test(name)) s += 70;   // most human voice wins, accent second
       if (/microsoft/.test(name)) s += 8;
       if (/\bmale\b/.test(name)) s += 12;
       if (/female|zira|hazel|susan|libby|sonia|heera|aria|jenny|samantha|karen|moira|fiona|veena|priya/.test(name)) s -= 60;
@@ -180,16 +179,14 @@ export class VoiceEngine {
     return overlap / heard.size > 0.6;
   }
 
-  deliver(rawText, { interim = false } = {}) {
+  deliver(rawText, { confidence = 1 } = {}) {
     const cmd = normalizeTranscript(rawText);
     if (!cmd || cmd.length < 2 || FILLER.test(cmd)) return; // noise fragment
     const now = Date.now();
-    const prev = this.lastCommand.text;
-    // Interim already fired this command; its final twin must not refire.
-    if (now - this.lastCommand.at < 2500 &&
-        (cmd === prev || cmd.startsWith(prev) || prev.startsWith(cmd))) return;
+    if (cmd === this.lastCommand.text && now - this.lastCommand.at < 2000) return;
     this.lastCommand = { text: cmd, at: now };
-    this.onCommand?.(cmd);
+    // main.js analyzes intent before acting; confidence travels with it.
+    this.onCommand?.(cmd, { confidence });
   }
 
   spawn() {
@@ -211,12 +208,9 @@ export class VoiceEngine {
       let interim = '', final = '', finalConf = 1;
       for (let i = e.resultIndex; i < e.results.length; i++) {
         const res = e.results[i];
-        // Pick the alternative that most looks like a command to Jarvis.
-        let best = res[0];
-        for (let a = 1; a < res.length; a++) {
-          const t = normalizeTranscript(res[a].transcript);
-          if (STRONG_COMMAND.test(t) || t.includes('jarvis')) { best = res[a]; break; }
-        }
+        // ONLY the top alternative. Picking a lower alternative because it
+        // "looks like a command" invented commands sir never said.
+        const best = res[0];
         if (res.isFinal) { final += best.transcript; finalConf = best.confidence || 1; }
         else interim += best.transcript;
       }
@@ -229,22 +223,17 @@ export class VoiceEngine {
         if (this.speaking && words.length >= 2 && !this.isEcho(heard)) {
           this.interrupt();
           this.onTranscript?.(heard, Boolean(final));
-          if (final) this.deliver(final);
+          if (final) this.deliver(final, { confidence: finalConf });
         }
         return; // otherwise: never hear himself, no self-reply loop
       }
       this.onTranscript?.(heard, Boolean(final));
       if (final.trim()) {
-        // Very low confidence + no command shape = room noise, ignore.
+        // LISTEN → ANALYZE → ACT: only a COMPLETE final utterance is ever
+        // delivered. Interim/partial speech never triggers anything —
+        // acting on half a sentence is how wrong actions happened.
         if (finalConf < 0.35 && !STRONG_COMMAND.test(normalizeTranscript(final))) return;
-        clearTimeout(this.interimTimer);
-        this.deliver(final);
-      } else if (STRONG_COMMAND.test(normalizeTranscript(interim))) {
-        // Fast reaction: a complete-looking command reacts from interim
-        // results after a short stability pause; the final is deduped.
-        clearTimeout(this.interimTimer);
-        const snapshot = interim;
-        this.interimTimer = setTimeout(() => this.deliver(snapshot, { interim: true }), 450);
+        this.deliver(final, { confidence: finalConf });
       }
     };
     rec.onerror = e => {
@@ -309,12 +298,11 @@ export class VoiceEngine {
         const u = new SpeechSynthesisUtterance(chunk);
         u.voice = this.voice;
         u.lang = this.voice?.lang || 'en-GB';
-        u.rate = 0.98; u.pitch = 0.9; u.volume = 1; // calm, natural, not clipped
+        u.rate = 1.09; u.pitch = 1.0; u.volume = 1; // sir's natural conversational pace
         u.onend = u.onerror = resolve;
         speechSynthesis.speak(u);
       });
-      if (token === this.speakToken && chunks.length > 1)
-        await new Promise(r => setTimeout(r, 90)); // natural breath
+      // No artificial pauses between sentences — natural flow like sir.
     }
     if (token !== this.speakToken) return;
     this.speaking = false;

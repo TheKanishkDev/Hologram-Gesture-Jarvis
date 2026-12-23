@@ -3,6 +3,8 @@ import { MODELS } from './models.js';
 import { GestureEngine, permissionMessage, swipeDirection } from './gestures.js';
 import { VoiceEngine } from './voice.js';
 import { converse } from './brain.js';
+import { analyzeIntent } from './intent.js';
+import { ModeLock } from './mode-lock.js';
 
 const $ = id => document.getElementById(id);
 /* Floating app cards (NEXUS ring). x/y = centre % of viewport. */
@@ -11,13 +13,13 @@ const APPS = [
     status:'Google · web', url:'https://www.google.com', voice:['chrome','google','browser','crome','chrom'],
     desc:'The web, sir — search, browse and open anything in Chrome.' },
   { id:'mail', name:'Mail', icon:'✉', accent:'#ff7a6b', x:30.7, y:23.5, depth:.85,
-    status:'Gmail · inbox', url:'https://mail.google.com', voice:['mail','gmail','email','inbox','mails','mirror','male'],
+    status:'Gmail · inbox', url:'https://mail.google.com', voice:['mail','gmail','email','inbox','mails'],
     desc:'Your Gmail inbox, sir — recruiter updates, interview mail and everything important.' },
   { id:'youtube', name:'YouTube', icon:'▶', accent:'#ff5a5a', x:69.3, y:23.5, depth:.85,
     status:'Videos · channel', url:'https://www.youtube.com', voice:['youtube','you tube','u tube','youtub'],
     desc:'YouTube, sir — your channel, demos and everything you watch.' },
   { id:'whatsapp', name:'WhatsApp', icon:'☎', accent:'#2ee6c8', x:24.6, y:41.6, depth:1,
-    status:'Chats · web', url:'https://web.whatsapp.com', voice:['whatsapp','whats app','whats up'],
+    status:'Chats · web', url:'https://web.whatsapp.com', voice:['whatsapp','whats app'],
     desc:'WhatsApp Web, sir — your chats on the big screen.' },
   { id:'soulsync', name:'SoulSync', icon:'♥', accent:'#ff8fc7', x:75.4, y:41.6, depth:1,
     status:'Live · AI platform', url:'https://soul-sync-ai-ten.vercel.app', voice:['soulsync','soul sync','soul sink','sole sync'],
@@ -26,13 +28,13 @@ const APPS = [
     status:'Live · Raft lab', url:'https://quorum-frontend-sand.vercel.app', voice:['quorum','forum','quorum lab'],
     desc:'Quorum, sir — five nodes, one replicated log. Your distributed consensus lab.' },
   { id:'github', name:'GitHub', icon:'⌘', accent:'#dff6ff', x:73.4, y:62.5, depth:.9,
-    status:'Code · repos', url:'https://github.com/TheKanishkDev', voice:['github','git hub','get hub','git'],
+    status:'Code · repos', url:'https://github.com/TheKanishkDev', voice:['github','git hub','get hub'],
     desc:'GitHub, sir — your repositories and code.' },
   { id:'linkedin', name:'LinkedIn', icon:'in', accent:'#38e1ff', x:40.8, y:76, depth:.7,
-    status:'Profile · network', url:'https://www.linkedin.com/in/kanishkagupta1609/', voice:['linkedin','linked in','link din','linked'],
+    status:'Profile · network', url:'https://www.linkedin.com/in/kanishkagupta1609/', voice:['linkedin','linked in','link din'],
     desc:'LinkedIn, sir — your profile and professional network.' },
   { id:'spotify', name:'Spotify', icon:'♫', accent:'#7dff8a', x:59.2, y:76, depth:.7,
-    status:'Music · playlists', url:'https://open.spotify.com', voice:['spotify','music','spotty fy','spot if i'],
+    status:'Music · playlists', url:'https://open.spotify.com', voice:['spotify','spotty fy','spot if i'],
     desc:'Spotify, sir — your music and playlists.' },
 ];
 
@@ -442,50 +444,76 @@ const voice = new VoiceEngine({
   },
 });
 
-function handleCommand(raw) {
-  const cmd = raw.replace(/^jarvis[, ]*/, '');
-  if (expandMode && /^(back|close|shrink|normal|show cards|exit|band karo)/.test(cmd))
-    return exitExpand(true);
-  if (/expand|zoom in|make it big|bada karo/.test(cmd)) return enterExpand(true);
-  if (/(close|hide|dismiss|remove|band karo).*(weather|mausam)/.test(cmd))
-    return closeWeather(true);
-  if (/weather|mausam/.test(cmd)) return showWeather();
-  if (cleanMode && /show (the )?cards|show everything|bring.*back|exit|go back|^back$|normal mode|hud/.test(cmd))
-    return exitClean(true);
-  for (let i = 0; i < APPS.length; i++)
-    if (APPS[i].voice.some(v => cmd.includes('open ' + v) ||
-        cmd.includes('launch ' + v) || cmd === v)) { exitClean(); return openCardAndApp(i); }
-  for (let i = 0; i < MODELS.length; i++)
-    if (MODELS[i].voice.some(v => cmd.includes(v))) return selectModel(i, true);
-  if (/^(close|dismiss|band karo)/.test(cmd) && weatherOpen)
-    return closeWeather(true);
-  if (/^(close|back|dismiss|band karo)/.test(cmd) && expandedCard !== null)
-    return closeCard(true);
-  if (cleanMode && /^(close|dismiss|band karo)/.test(cmd)) return exitClean(true);
-  if (/open (the )?app|launch it/.test(cmd) && expandedCard !== null)
-    return openApp(APPS[expandedCard].name, APPS[expandedCard].url);
-  for (let i = 0; i < APPS.length; i++)
-    if (APPS[i].voice.some(v => cmd.includes('show ' + v) ||
-        new RegExp(`\\b${v}\\b.*\\b(open|kholo)\\b`).test(cmd)))
-      { exitClean(); return openCardAndApp(i); }
-  if (/next|swipe right/.test(cmd)) return selectModel(currentIndex + 1, true);
-  if (/previous|back|swipe left/.test(cmd)) return selectModel(currentIndex - 1, true);
-  if (/explode|assemble/.test(cmd)) return toggleExplode(true);
-  if (/full ?screen/.test(cmd)) return toggleFullscreen();
-  if (/reset/.test(cmd)) return resetView(true);
-  if (/time/.test(cmd))
-    return voice.speak(`It is ${new Date().toLocaleTimeString('en-IN',
+/* LISTEN → ANALYZE → ACT: intent.js decides what sir clearly meant.
+   Ambiguous hearing asks sir first; fragments/background do nothing.
+   The human avatar appears ONLY on an explicit "switch to human". */
+let pendingIntent = null, pendingAt = 0;
+function executeIntent(intent, raw) {
+  switch (intent.kind) {
+    case 'back':
+      if (expandMode) return exitExpand(true);
+      if (cleanMode) return exitClean(true);
+      if (expandedCard !== null) return closeCard(true);
+      return;
+    case 'expand': return enterExpand(true);
+    case 'close-weather': return closeWeather(true);
+    case 'weather': return showWeather();
+    case 'close':
+      if (weatherOpen) return closeWeather(true);
+      if (expandedCard !== null) return closeCard(true);
+      if (cleanMode) return exitClean(true);
+      return;
+    case 'open-expanded':
+      if (expandedCard !== null)
+        return openApp(APPS[expandedCard].name, APPS[expandedCard].url);
+      return;
+    case 'open-app': exitClean(); return openCardAndApp(intent.target);
+    case 'model': return selectModel(intent.target, true);
+    case 'next': return selectModel(currentIndex + 1, true);
+    case 'previous': return selectModel(currentIndex - 1, true);
+    case 'explode': return toggleExplode(true);
+    case 'fullscreen': return toggleFullscreen();
+    case 'reset': return resetView(true);
+    case 'time': return voice.speak(`It is ${new Date().toLocaleTimeString('en-IN',
       { hour: 'numeric', minute: '2-digit', hour12: true })}, sir.`);
-  if (/date|day/.test(cmd))
-    return voice.speak(`Today is ${new Date().toLocaleDateString('en-IN',
+    case 'date': return voice.speak(`Today is ${new Date().toLocaleDateString('en-IN',
       { weekday: 'long', day: 'numeric', month: 'long' })}, sir.`);
-  if (/stop listening|voice off/.test(cmd)) { voice.stop(); return; }
-  if (/hello|hi jarvis|wake up/.test(cmd))
-    return voice.speak('Good evening, sir. All systems at your command.');
-  if (/^help$|show help|gesture guide/.test(cmd)) { $('help').showModal(); return; }
-  /* Not a command — sir is talking. Converse like Jarvis, mouth moving,
-     reply shown in the transcript. Never a dead end. */
-  talkToJarvis(raw);
+    case 'stop-listening': return voice.stop();
+    case 'greet': return voice.speak('At your command, sir.');
+    case 'help': return $('help').showModal();
+    case 'converse': return talkToJarvis(raw);
+    case 'converse-maybe':
+      // Free conversation in human mode; elsewhere unaddressed long speech
+      // is treated as room background and does nothing.
+      if (cleanMode) return talkToJarvis(raw);
+      return;
+    default: return;   // ignore: fragments and noise never act
+  }
+}
+function handleCommand(raw, meta = {}) {
+  const intent = analyzeIntent(raw,
+    { apps: APPS, models: MODELS, confidence: meta.confidence ?? 1 });
+  if (intent.kind === 'confirm-yes' && pendingIntent &&
+      Date.now() - pendingAt < 15000) {
+    const go = pendingIntent; pendingIntent = null;
+    return executeIntent(go, raw);
+  }
+  if (intent.kind === 'confirm-no') {
+    pendingIntent = null;
+    return voice.speak('Understood, sir. Nothing done.');
+  }
+  if (intent.kind === 'ambiguous') {
+    if (intent.pending && intent.confirmLabel) {
+      pendingIntent = intent.pending; pendingAt = Date.now();
+      $('transcript').textContent =
+        `Heard: “${raw}” — say YES to ${intent.confirmLabel}, or NO.`;
+      return voice.speak(
+        `Sir, I heard "${raw}". Did you mean ${intent.confirmLabel}? Say yes or no.`);
+    }
+    return voice.speak('Sir, I did not catch that clearly. Please say it again.');
+  }
+  pendingIntent = null;
+  executeIntent(intent, raw);
 }
 
 const chatHistory = [];
@@ -530,8 +558,10 @@ let pinchDown = false, lastPinchAt = 0, dwellEl = null, dwellSince = 0,
     zoomDistSmooth = null,
     lastSwipeAt = 0, prevPalmX = null, prevTwoHand = null, compressing = false,
     fistSince = 0, fistArmedAt = 0, lastFistTriggerAt = 0, twoFistZooming = false,
+    openConfirmSince = 0, openHandSince = 0, pinchBtn = null, pinchBtnSince = 0,
     grabbingModel = false, grabT = 0, palmTrail = [];
 
+const modeLock = new ModeLock();   // ONE tracking at a time (sir's rule)
 const gestures = new GestureEngine($('camera'), $('landmarks'), {
   onHands: hands => {
     if (!hands.length) {
@@ -547,7 +577,9 @@ const gestures = new GestureEngine($('camera'), $('landmarks'), {
       prevPalmX = prevTwoHand = null; prevCursorPx = null; zoomDistSmooth = null;
       hoverCandidate = -1;
       cardEls.forEach(el => { el.classList.remove('hover'); el.style.setProperty('--dwell', 0); });
-      fistSince = 0;
+      fistSince = 0; modeLock.mode = null;
+      if (dragCard >= 0) { cardPhys[dragCard].held = false;
+        cardEls[dragCard].classList.remove('dragging'); dragCard = -1; }
       return;
     }
     const h = hands[0];
@@ -558,24 +590,33 @@ const gestures = new GestureEngine($('camera'), $('landmarks'), {
     compressing = false;   // fist = freeze, nothing moves (sir's rule)
     const now = performance.now();
     const twoFists = hands.length > 1 && h.fist && hands[1].fist;
-    if (twoFists) twoFistZooming = true;
+    if (twoFists && modeLock.acquire('two-fist')) twoFistZooming = true;
+    if (!twoFists) modeLock.release('two-fist');
     if (hands.length < 2 && !h.fist) twoFistZooming = false;
 
     /* Fist (freeze) → open hand: the PROPER APP opens directly (sir's
        rule) — no popup card first, proper app opens with smooth transition.
        Suppressed during/after two-fist zoom so opening both hands after
        zooming never launches an app by accident. */
-    if (h.fist && !twoFists && !twoFistZooming) {
+    if (h.openHand) { if (!openHandSince) openHandSince = now; }
+    else openHandSince = 0;
+    if (h.fist && !twoFists && !twoFistZooming && modeLock.acquire('fist')) {
       if (!fistSince) fistSince = now;
-      if (now - fistSince >= 250 && !fistArmedAt) fistArmedAt = now;
+      if (now - fistSince >= 450 && !fistArmedAt) fistArmedAt = now;
+      openConfirmSince = 0;
     } else if (!cleanMode && h.openHand && fistArmedAt && !twoFistZooming &&
-               now - fistArmedAt < 3000 && now - lastFistTriggerAt > 1200) {
-      lastFistTriggerAt = now; fistArmedAt = 0; fistSince = 0;
-      if (expandedCard !== null) closeCard(true);
-      else openApp(APPS[focusedCard].name, APPS[focusedCard].url);
+               now - fistArmedAt < 3000 && now - lastFistTriggerAt > 1500) {
+      // Open hand must be HELD briefly — a passing open hand never fires.
+      if (!openConfirmSince) openConfirmSince = now;
+      else if (now - openConfirmSince >= 150) {
+        lastFistTriggerAt = now; fistArmedAt = 0; fistSince = 0;
+        openConfirmSince = 0; modeLock.release('fist');
+        if (expandedCard !== null) closeCard(true);
+        else openApp(APPS[focusedCard].name, APPS[focusedCard].url);
+      }
     } else if (!h.fist && fistArmedAt && now - fistArmedAt >= 3000) {
-      fistArmedAt = 0; fistSince = 0;               // stale arm expires
-    } else if (!h.fist && !fistArmedAt) fistSince = 0;
+      fistArmedAt = 0; fistSince = 0; modeLock.release('fist'); // stale arm
+    } else if (!h.fist && !fistArmedAt) { fistSince = 0; modeLock.release('fist'); }
 
     const chip = $('gesture-chip');
     chip.hidden = false;
@@ -583,7 +624,7 @@ const gestures = new GestureEngine($('camera'), $('landmarks'), {
     /* Fingertip hover focuses a card — sticky: a new card must be hovered
        deliberately (~220ms) before focus switches, so it never flickers
        between neighbouring cards. Dwell bar on the card shows progress. */
-    const hoverCard = cleanMode || h.frozen ? null   // fist forming: focus frozen too
+    const hoverCard = cleanMode || h.frozen || !modeLock.allows('hover-focus') ? null   // fist forming: focus frozen too
       : document.elementFromPoint(cursor.tx, cursor.ty)?.closest('.app-card');
     cardEls.forEach(el => {
       el.classList.toggle('hover', el === hoverCard);
@@ -596,7 +637,7 @@ const gestures = new GestureEngine($('camera'), $('landmarks'), {
         hoverCard.style.setProperty('--dwell', 1);
       } else {
         if (hoverCandidate !== idx) { hoverCandidate = idx; hoverSince = now; }
-        const p = Math.min(1, (now - hoverSince) / 220);
+        const p = Math.min(1, (now - hoverSince) / 320);
         hoverCard.style.setProperty('--dwell', p);
         if (p >= 1) { focusCard(idx); hoverCandidate = -1; }
       }
@@ -610,8 +651,10 @@ const gestures = new GestureEngine($('camera'), $('landmarks'), {
       : h.fist && fistArmedAt ? (expandedCard === null
           ? `FIST — FROZEN. OPEN YOUR HAND TO OPEN ${focusedName.toUpperCase()}`
           : 'FIST — FROZEN. OPEN YOUR HAND TO CLOSE')
+      : openConfirmSince ? `OPEN HAND HELD — OPENING ${focusedName.toUpperCase()}…`
       : h.fist ? 'FIST · FROZEN — HOLD A MOMENT…'
-      : dragCard >= 0 ? `CARRYING ${APPS[dragCard].name.toUpperCase()} — RELEASE TO DROP, THROW TO FLY`
+      : dragCard >= 0 ? `CARRYING ${APPS[dragCard].name.toUpperCase()} — ONLY THIS CARD TRACKS NOW. RELEASE TO DROP`
+      : h.pointing ? `POINTING · CURSOR ON YOUR FINGERTIP — HOVER A CARD TO FOCUS IT`
       : h.pinch ? `PINCH · HOLDING ${MODELS[currentIndex].name} — DRAG TO ROTATE, RELEASE TO SETTLE`
       : h.openHand ? (weatherOpen ? 'OPEN HAND · SWIPE TO DISMISS WEATHER'
           : expandedCard === null
@@ -630,7 +673,8 @@ const gestures = new GestureEngine($('camera'), $('landmarks'), {
        hand carries it through the air, release drops/throws it with
        inertia. Quick pinch (short, still) expands the card. Pinch on
        other buttons clicks; pinch on empty space grabs the hologram. */
-    if (!cleanMode && h.pinch && !pinchDown && now - lastPinchAt > 250) {
+    if (cleanMode && h.pinch && !pinchDown) modeLock.acquire('pinch-model');
+    if (!cleanMode && h.pinch && !pinchDown && now - lastPinchAt > 250 && modeLock.allows('pinch-grab')) {
       lastPinchAt = now;
       const el = document.elementFromPoint(cursor.tx, cursor.ty)?.closest('button');
       if (el?.classList.contains('app-card') && expandedCard === null) {
@@ -641,7 +685,11 @@ const gestures = new GestureEngine($('camera'), $('landmarks'), {
         c.grabDY = cursor.ty - (r.top + r.height / 2);
         c.tx = c.x; c.ty = c.y;
         focusCard(dragCard); el.classList.add('dragging');
-      } else if (el && !el.classList.contains('app-card')) el.click();
+        modeLock.acquire('pinch-carry');   // ONLY this card tracks now
+      } else if (el && !el.classList.contains('app-card')) {
+        pinchBtn = el; pinchBtnSince = now;   // must hold pinch to confirm
+        modeLock.acquire('pinch-model');
+      } else modeLock.acquire('pinch-model');  // pinch on hologram/empty
     }
     if (dragCard >= 0) {
       const c = cardPhys[dragCard], home = cardHome(dragCard);
@@ -651,37 +699,38 @@ const gestures = new GestureEngine($('camera'), $('landmarks'), {
         c.tx = nx; c.ty = ny;
       } else {
         c.held = false; cardEls[dragCard].classList.remove('dragging');
-        if (now - dragStartAt < 320 && dragMovedPx < 14)
+        if (now - dragStartAt >= 150 && now - dragStartAt < 450 && dragMovedPx < 14)
           expandMode ? openApp(APPS[dragCard].name, APPS[dragCard].url)
                      : expandCard(dragCard, true);
-        dragCard = -1; lastPinchAt = now;
+        dragCard = -1; lastPinchAt = now; modeLock.release('pinch-carry');
       }
     }
     // pinch-drag rotates: smoothed velocity of the filtered cursor, with a
     // deadzone so a still pinch holds the hologram perfectly steady.
-    if (h.pinch && pinchDown && dragCard < 0 && hands.length === 1 && prevCursorPx) {
+    if (h.pinch && pinchDown && modeLock.allows('rotate-model') && hands.length === 1 && prevCursorPx) {
       const dx = cursor.tx - prevCursorPx.x, dy = cursor.ty - prevCursorPx.y;
       rotVel.x += ((Math.abs(dx) < 0.7 ? 0 : dx) - rotVel.x) * 0.45;
       rotVel.y += ((Math.abs(dy) < 0.7 ? 0 : dy) - rotVel.y) * 0.45;
       view.rotY += rotVel.x * 0.0038;
       view.rotX = THREE.MathUtils.clamp(view.rotX + rotVel.y * 0.003, -0.9, 0.9);
     } else rotVel.x = rotVel.y = 0;
+    if (pinchBtn) {
+      if (!h.pinch) pinchBtn = null;
+      else if (now - pinchBtnSince >= 220) { pinchBtn.click(); pinchBtn = null; }
+    }
     prevCursorPx = { x: cursor.tx, y: cursor.ty };
+    if (!h.pinch) modeLock.release('pinch-model');
     pinchDown = h.pinch;
 
-    // dwell select (cards: focus only; other buttons: click)
+    /* No dwell-click: a resting fingertip never clicks anything (that is
+       how the HUMAN tab used to trigger by itself). Pinch confirms. */
     const hover = cleanMode ? null
       : document.elementFromPoint(cursor.tx, cursor.ty)?.closest('button');
-    if (hover && !h.pinch && !hover.classList.contains('app-card')) {
-      if (hover !== dwellEl) { dwellEl = hover; dwellSince = now; }
-      const p = Math.min(1, (now - dwellSince) / 900);
-      cursorEl.style.setProperty('--dwell', p);
-      if (p >= 1) { hover.click(); dwellEl = null; dwellSince = now + 800; }
-    } else { dwellEl = null; cursorEl.style.setProperty('--dwell', 0); }
+    cursorEl.style.setProperty('--dwell', 0);
 
     /* Pinch grabs the central hologram itself: particles open/expand while
        held, pinch-drag rotates, release lets it settle back. */
-    grabbingModel = h.pinch && dragCard < 0 && expandedCard === null && !hover;
+    grabbingModel = h.pinch && modeLock.mode === 'pinch-model' && expandedCard === null && !hover;
     cursorEl.classList.toggle('grabbing', grabbingModel);
 
     /* Open-hand swipe in the air switches hologram models (all six,
@@ -691,7 +740,9 @@ const gestures = new GestureEngine($('camera'), $('landmarks'), {
        can never trigger it; distance + velocity + cooldown keep it stable. */
     palmTrail.push({ x: h.palm.x, y: h.palm.y, t: now, open: h.openHand });
     while (palmTrail.length && now - palmTrail[0].t > 380) palmTrail.shift();
-    if (h.openHand && hands.length === 1 && now - lastSwipeAt > 1100) {
+    if (h.openHand && hands.length === 1 && modeLock.allows('swipe') &&
+        now - lastSwipeAt > 1600 &&
+        openHandSince && now - openHandSince > 300) {
       const dir = swipeDirection(palmTrail, now);
       if (dir !== 0) {
         lastSwipeAt = now; palmTrail = [];
@@ -707,7 +758,8 @@ const gestures = new GestureEngine($('camera'), $('landmarks'), {
        BOTH — the system locks on — then hands apart = model expands with
        the distance, hands together = it shrinks. (Two-hand pinch also
        still zooms.) Smoothed distance + deadzone: steady fists, steady size. */
-    if (hands.length > 1 && (twoFists || (hands[0].pinch && hands[1].pinch))) {
+    if (hands.length > 1 && ((twoFists && modeLock.mode === 'two-fist') ||
+        (hands[0].pinch && hands[1].pinch && modeLock.acquire('two-pinch')))) {
       const dRaw = Math.hypot(hands[0].palm.x - hands[1].palm.x,
                               hands[0].palm.y - hands[1].palm.y);
       zoomDistSmooth = zoomDistSmooth === null ? dRaw
@@ -722,7 +774,7 @@ const gestures = new GestureEngine($('camera'), $('landmarks'), {
       grabbingModel = true;
       if (!expandMode && view.targetScale >= 1.55) enterExpand(true);
       else if (expandMode && view.targetScale <= 1.28) exitExpand(true);
-    } else { prevTwoHand = null; zoomDistSmooth = null; }
+    } else { prevTwoHand = null; zoomDistSmooth = null; modeLock.release('two-pinch'); }
   },
   onError: () => {},
 });
@@ -837,16 +889,15 @@ $('btn-mouse-only').addEventListener('click', () => {
 });
 
 /* ---------- render loop: interpolation + adaptive quality ---------- */
-const startModel = MODELS.findIndex(m =>
-  m.id === new URLSearchParams(location.search).get('model'));
-selectModel(startModel >= 0 ? startModel : 0);
+/* Default on open/initialize: normal HUD, arc reactor + cards. The human
+   avatar NEVER auto-appears — only "switch to human" or the HUMAN tab. */
+selectModel(0);
 const params = new URLSearchParams(location.search);
 if (params.has('mouse')) $('initialize').hidden = true;
 const startCard = APPS.findIndex(a => a.id === params.get('card'));
 if (startCard >= 0) focusCard(startCard);
 if (params.has('expanded')) expandCard(startCard >= 0 ? startCard : focusedCard);
 const forceSpeak = params.has('speak');       // audit: mouth-open frames
-if (params.has('weather')) showWeather();
 if (params.has('expand')) enterExpand();   // audit: latched expanded globe, cards inside
 if (params.has('dragdemo')) { const c = cardPhys[1]; c.x = 260; c.y = 120; c.vx = 500; c.vy = -260; focusCard(1); }     // audit: weather beside avatar
 if (params.has('settled') && current?.update) // audit: skip formation
