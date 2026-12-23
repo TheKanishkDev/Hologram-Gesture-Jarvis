@@ -592,6 +592,7 @@ const trail = [0, 1, 2].map(i => {
   return { el, x: innerWidth / 2, y: innerHeight / 2 };
 });
 const cursor = { x: innerWidth / 2, y: innerHeight / 2, tx: innerWidth / 2, ty: innerHeight / 2 };
+let lastHandSeenAt = 0; const nowMs = () => performance.now();
 let pinchDown = false, lastPinchAt = 0, dwellEl = null, dwellSince = 0,
     hoverCandidate = -1, hoverSince = 0, prevCursorPx = null, rotVel = { x: 0, y: 0 },
     zoomDistSmooth = null,
@@ -602,9 +603,11 @@ let pinchDown = false, lastPinchAt = 0, dwellEl = null, dwellSince = 0,
 
 const modeLock = new ModeLock();   // ONE tracking at a time (sir's rule)
 const gestures = new GestureEngine($('camera'), $('landmarks'), {
-  onHands: hands => {
+  onHands: (hands, stats) => {
     if (!hands.length) {
-      cursorEl.hidden = true;
+      // Hold last cursor ~300ms through dropped frames (no flicker);
+      // actions below still stop immediately.
+      if (!lastHandSeenAt || nowMs() - lastHandSeenAt > 300) cursorEl.hidden = true;
       document.querySelectorAll('.trail-dot').forEach(d => d.hidden = true);
       const chip0 = $('gesture-chip');
       chip0.hidden = false;
@@ -628,7 +631,7 @@ const gestures = new GestureEngine($('camera'), $('landmarks'), {
         cardEls[dragCard].classList.remove('dragging'); dragCard = -1; }
       return;
     }
-    const h = hands[0];
+    const h = hands[0]; lastHandSeenAt = performance.now();
     cursor.tx = h.cursor.x * innerWidth;
     cursor.ty = h.cursor.y * innerHeight;
     cursorEl.hidden = false;
@@ -752,7 +755,8 @@ const gestures = new GestureEngine($('camera'), $('landmarks'), {
     $('sys-gesture').textContent = gestureLabel;
     chip.textContent = gestureLabel;
     $('camera-caption').textContent =
-      `HAND TRACKING · ${h.gesture === 'openHand' ? 'OPEN HAND' : h.gesture.toUpperCase()}`;
+      `HAND TRACKING · ${h.gesture === 'openHand' ? 'OPEN HAND' : h.gesture.toUpperCase()}` +
+      (stats?.fps ? ` · ${Math.round(stats.fps)} FPS` : '');
 
     /* Pinch-grab-carry (proven Jarvis pattern): pinch ON a card grabs it,
        hand carries it through the air, release drops/throws it with
@@ -1039,8 +1043,8 @@ function frame(now) {
   $('stat-scale').textContent = `${Math.round(view.scale * 100)}%`;
 
   stepCards(dt);
-  cursor.x += (cursor.tx - cursor.x) * Math.min(1, dt * 16);
-  cursor.y += (cursor.ty - cursor.y) * Math.min(1, dt * 16);
+  cursor.x += (cursor.tx - cursor.x) * Math.min(1, dt * 26);
+  cursor.y += (cursor.ty - cursor.y) * Math.min(1, dt * 26);
   cursorEl.style.transform = `translate(${cursor.x}px,${cursor.y}px)`;
   trail.forEach((dot, i) => {
     const k = Math.min(1, dt * (11 - i * 3));

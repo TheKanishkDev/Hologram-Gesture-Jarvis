@@ -20,7 +20,8 @@ export class GestureEngine {
     // Permission first, so Chrome's prompt appears immediately on the tap.
     this.stream = await navigator.mediaDevices.getUserMedia({
       // Higher capture resolution = finer landmarks = steadier fingertip.
-      video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: 'user' },
+      video: { width: { ideal: 1280 }, height: { ideal: 720 },
+        frameRate: { ideal: 60, min: 24 }, facingMode: 'user' },
       audio: false,
     });
     this.video.srcObject = this.stream;
@@ -46,22 +47,48 @@ export class GestureEngine {
     this.stream = null;
   }
 
-  async loop() {
+  /* Newest frame only (top learning from gesture-mouse builders):
+     stale buffered frames add 33-100ms lag no filter can fix.
+     requestVideoFrameCallback fires per NEW camera frame; if inference
+     is still busy we DROP that frame instead of queueing it, so we
+     always track the freshest image. No artificial 30fps cap: on a
+     fast GPU we track at full camera rate. */
+  loop() {
     if (!this.running) return;
-    const now = performance.now();
-    if (!this.busy && this.video.readyState >= 2 && now - this.lastSend >= 33) {
-      this.busy = true; this.lastSend = now;
-      try { await this.hands.send({ image: this.video }); }
-      catch (e) { this.handlers.onError?.(e); }
-      this.busy = false;
-    }
-    requestAnimationFrame(() => this.loop());
+    const step = async () => {
+      if (!this.running) return;
+      if (!this.busy && this.video.readyState >= 2) {
+        this.busy = true;
+        const t0 = performance.now();
+        try { await this.hands.send({ image: this.video }); }
+        catch (e) { this.handlers.onError?.(e); }
+        const dt = performance.now() - t0;
+        this.inferMs = this.inferMs ? this.inferMs * 0.85 + dt * 0.15 : dt;
+        if (this.lastResultAt) {
+          const fps = 1000 / Math.max(1, t0 - this.lastResultAt);
+          this.fps = this.fps ? this.fps * 0.85 + fps * 0.15 : fps;
+        }
+        this.lastResultAt = t0;
+        this.busy = false;
+      }
+      this.loop();
+    };
+    if (this.video.requestVideoFrameCallback)
+      this.video.requestVideoFrameCallback(step);
+    else requestAnimationFrame(step);
   }
 
   onResults(results) {
     const hands = results.multiHandLandmarks || [];
     this.draw(hands);
-    this.handlers.onHands?.(this.stabilizer.update(hands.map(classify)));
+    const classified = hands.map((lm, i) => {
+      const h = classify(lm);
+      const hd = results.multiHandedness?.[i];
+      if (hd) { h.handedness = hd.label; h.handScore = hd.score; }
+      return h;
+    });
+    this.handlers.onHands?.(this.stabilizer.update(classified),
+      { fps: this.fps || 0, inferMs: this.inferMs || 0 });
   }
 
   draw(hands) {
@@ -104,7 +131,13 @@ const angleAt = (a, b, c) => {
   return Math.acos(Math.min(1, Math.max(-1, (v1.x * v2.x + v1.y * v2.y) / m)));
 };
 export function classify(lm) {
-  const handSize = Math.max(0.05, dist(lm[0], lm[9]));
+  /* Hand size = median of three palm measures (wrist->middle knuckle,
+     palm width 5->17 scaled, wrist->index knuckle scaled). One measure
+     wobbles when fingers curl/rotate; the median keeps pinch ratio
+     thresholds in stable "palm units" at any camera distance. */
+  const sizeEst = [dist(lm[0], lm[9]), dist(lm[5], lm[17]) * 1.12,
+                   dist(lm[0], lm[5]) * 1.35].sort((a, b) => a - b);
+  const handSize = Math.max(0.05, sizeEst[1]);
   /* Per-finger state. SIR'S BUG: pointing = index extended, other three
      folded — counting "3 curled" read that as a FIST and froze the cursor.
      Now the INDEX decides: index extended can NEVER be a fist; a fist
@@ -115,9 +148,13 @@ export function classify(lm) {
                    angleAt(lm[pip], lm[dip], lm[tip]);
       // Also: a straight finger's tip sits far from its knuckle.
       const reach = dist(lm[mcp], lm[tip]) / handSize;
+      // Extension ratio (tip vs PIP distance from knuckle) is rotation
+      // invariant: straight finger tip sits much farther than its PIP.
+      const extRatio = dist(lm[mcp], lm[tip]) /
+        Math.max(0.01, dist(lm[mcp], lm[pip]));
       return {
-        bend, reach,
-        extended: bend > 5.0 || reach > 0.72,
+        bend, reach, extRatio,
+        extended: (bend > 5.0 || reach > 0.72) && extRatio > 1.12,
         curled: bend < 3.7 && reach < 0.62,
       };
     });
@@ -160,7 +197,10 @@ export function classify(lm) {
     // >=3 (not 4): the pinky under-detects on real hands; curled===0
     // still guarantees no finger is folded shut.
     allFingersOpen: extended >= 3 && curled === 0 && thumbExtended && !pinch,
-    palm: { x: 1 - lm[9].x, y: lm[9].y },
+    // Palm CENTROID (wrist + 4 knuckles): far steadier than one knuckle
+    // for two-hand distance / swipe, fingers moving don't drag it.
+    palm: { x: 1 - (lm[0].x + lm[5].x + lm[9].x + lm[13].x + lm[17].x) / 5,
+            y: (lm[0].y + lm[5].y + lm[9].y + lm[13].y + lm[17].y) / 5 },
   };
 }
 
@@ -187,7 +227,7 @@ export function permissionMessage(err, kind) {
 export class OneEuro {
   // Heavier still-hand smoothing than before (sir: cursor must NOT shake
   // when the finger is held still), beta keeps fast moves responsive.
-  constructor(minCutoff = 0.25, beta = 9, dCutoff = 0.8) {
+  constructor(minCutoff = 0.55, beta = 7, dCutoff = 1.0) {
     this.minCutoff = minCutoff; this.beta = beta; this.dCutoff = dCutoff;
     this.x = null; this.dx = 0; this.t = null;
   }
@@ -207,10 +247,11 @@ export class OneEuro {
   reset() { this.x = null; this.dx = 0; this.t = null; }
 }
 
-/* Point pipeline: 3-frame median (kills single-frame landmark spikes) →
-   outlier rejection (a huge one-frame jump is ignored unless it persists,
-   i.e. the hand really teleported) → One Euro → deadzone. Together the
-   cursor is rock-still under a still finger and glides under a moving one. */
+/* Point pipeline: outlier rejection (huge one-frame jump ignored unless
+   it persists) → One Euro → small predictive lead → deadzone. The lead
+   (velocity x ~35ms, capped, zero at rest) cancels filter+inference lag
+   while moving without overshoot when stopping — the trick smooth
+   gesture-mouse builds use. No median stage: it cost a frame of lag. */
 export class PointFilter {
   constructor() {
     this.fx = new OneEuro(); this.fy = new OneEuro(); this.out = null;
@@ -222,12 +263,15 @@ export class PointFilter {
       this.hist = []; this.fx.reset(); this.fy.reset();     // real jump: re-acquire
     } else this.outlierStreak = 0;
     this.lastRaw = p;
-    this.hist.push(p); if (this.hist.length > 3) this.hist.shift();
-    const med = k => [...this.hist.map(q => q[k])].sort((a, b) => a - b)
-      [Math.floor(this.hist.length / 2)];
-    const x = this.fx.filter(med('x'), t), y = this.fy.filter(med('y'), t);
-    // Deadzone: residual micro-movement is jitter — hold perfectly still.
-    if (!this.out || Math.hypot(x - this.out.x, y - this.out.y) > 0.004)
+    let x = this.fx.filter(p.x, t), y = this.fy.filter(p.y, t);
+    const speed = Math.hypot(this.fx.dx, this.fy.dx);
+    if (speed > 0.12) {           // moving: lead ahead, capped
+      const lead = 0.035;
+      x += Math.max(-0.02, Math.min(0.02, this.fx.dx * lead));
+      y += Math.max(-0.02, Math.min(0.02, this.fy.dx * lead));
+    }
+    // Deadzone (~3px): residual micro-movement is jitter — hold still.
+    if (!this.out || Math.hypot(x - this.out.x, y - this.out.y) > 0.0028)
       this.out = { x, y };
     return this.out;
   }
@@ -254,6 +298,14 @@ export function swipeDirection(trail, now) {
   const first = trail[0], last = trail[trail.length - 1];
   const dx = last.x - first.x, dy = last.y - first.y;
   const dtMs = Math.max(1, now - first.t);
+  // Direction consistency: most segments must travel the same way, so
+  // a wiggle / return-to-centre never reads as a swipe.
+  let same = 0, segs = 0;
+  for (let i = 1; i < trail.length; i++) {
+    const sx = trail[i].x - trail[i-1].x;
+    if (Math.abs(sx) > 0.004) { segs++; if (Math.sign(sx) === Math.sign(dx)) same++; }
+  }
+  if (segs && same / segs < 0.7) return 0;
   if (Math.abs(dx) > 0.22 && Math.abs(dx) > Math.abs(dy) * 2.0 &&
       Math.abs(dx) / dtMs > 0.0006) return dx > 0 ? 1 : -1;
   return 0;
@@ -262,7 +314,10 @@ export function swipeDirection(trail, now) {
 /* One hand's gesture state machine (hysteresis + hold times). Used for
    both hands so two-hand sizing sees both palms reliably. */
 class GestureState {
-  constructor() { this.state = 'point'; this.candidate = null; this.since = 0; }
+  constructor() {
+    this.state = 'point'; this.candidate = null; this.since = 0;
+    this.votes = []; this.settleUntil = 0;
+  }
   desired(h) {
     // Wide hysteresis band (research: start ~0.26, end ~0.45 of hand size)
     // stops pinch chattering on borderline frames.
@@ -279,12 +334,26 @@ class GestureState {
     return 'point';
   }
   update(h, now) {
-    const want = this.desired(h);
+    let want = this.desired(h);
+    /* Pose settle: right after a big pose change (fist/open), fingers
+       pass through pinch-like shapes. Suppress pinch adoption briefly
+       so transitions never fire accidental grabs. */
+    if (want === 'pinch' && this.state !== 'pinch' && now < this.settleUntil)
+      want = this.state;
+    /* Five-frame vote (asymmetric): adopting pinch/fist needs 3 of the
+       last 5 readings + hold time; releasing needs only 2 — a single
+       bad frame never clicks, and release never feels stuck. */
+    this.votes.push(want); if (this.votes.length > 5) this.votes.shift();
+    const votesFor = this.votes.filter(v => v === want).length;
+    const need = (want === 'pinch' || want === 'fist') ? 3 : 2;
     if (want === this.state) this.candidate = null;
     else if (want !== this.candidate) { this.candidate = want; this.since = now; }
-    else if (now - this.since >= (HOLD_MS[want] ?? 80) &&
-             (this.frames = (this.frames || 0) + 1) >= 2) {
-      this.state = want; this.candidate = null;
+    else if (now - this.since >= (HOLD_MS[want] ?? 80) && votesFor >= need) {
+      const prev = this.state;
+      this.state = want; this.candidate = null; this.votes = [];
+      if (prev === 'fist' || prev === 'openHand' ||
+          want === 'fist' || want === 'openHand')
+        this.settleUntil = now + 180;
     }
     h.pinch = this.state === 'pinch';
     h.fist = this.state === 'fist';
@@ -294,7 +363,7 @@ class GestureState {
     h.pinchForming = want === 'pinch' && this.state !== 'pinch';
     return this.state;
   }
-  reset() { this.state = 'point'; this.candidate = null; }
+  reset() { this.state = 'point'; this.candidate = null; this.votes = []; this.settleUntil = 0; }
 }
 
 export class HandStabilizer {
@@ -339,6 +408,25 @@ export class HandStabilizer {
       return hands;
     }
     this.lastSeen = now;
+    /* Hand identity continuity: MediaPipe may swap hand order between
+       frames; primary hand must stay the SAME physical hand or cursor/
+       pinch jump to the other hand. Reorder by handedness label when
+       known, else nearest palm to last frame's primary palm. */
+    if (hands.length === 2 && this.prevPalms?.length) {
+      const [a, b] = hands;
+      let swap = false;
+      if (this.prevLabel && a.handedness && b.handedness &&
+          a.handedness !== b.handedness)
+        swap = b.handedness === this.prevLabel;
+      else if (this.prevPalms[0]) {
+        const d = h => Math.hypot(h.palm.x - this.prevPalms[0].x,
+                                  h.palm.y - this.prevPalms[0].y);
+        swap = d(b) < d(a) - 0.03;
+      }
+      if (swap) { hands[0] = b; hands[1] = a; }
+    }
+    this.prevPalms = hands.map(h => ({ ...h.palm }));
+    if (hands[0].handedness) this.prevLabel = hands[0].handedness;
     /* Hand-count change (a hand left/returned, or hands swapped order):
        palm filters must not carry stale positions into the two-hand
        distance — that jump read as a shrink on expand re-entry. */
@@ -371,7 +459,7 @@ export class HandStabilizer {
         this.pinchCursor = { ...this.pinchAnchor };
         this.releaseOffset = null;
       }
-      if (h.pinch && this.pinchAnchor) {
+      if (h.pinch && this.pinchAnchor && !h.pointing && h.pinchRatio <= 0.46) {
         const pp = this.pinchF.update(h.pinchPoint || h.cursor, t);
         if (!this.grabPinch) this.grabPinch = { ...pp };
         this.pinchCursor = {
@@ -379,8 +467,8 @@ export class HandStabilizer {
           y: this.pinchAnchor.y + (pp.y - this.grabPinch.y),
         };
         h.cursor = mapCursor(this.pinchCursor);
-      } else if (this.pinchAnchor && approaching) {
-        h.cursor = mapCursor(this.pinchCursor);   // forming: hold hover
+      } else if (this.pinchAnchor && (approaching || h.pinch)) {
+        h.cursor = mapCursor(this.pinchCursor);   // forming/exiting: hold
       } else {
         if (this.pinchAnchor) {
           // Released: decay the anchored offset back to the fingertip.

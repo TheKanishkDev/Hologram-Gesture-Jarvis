@@ -94,6 +94,7 @@ export class ExpandGesture {
      together, and holds exactly where it reached when they stop. */
   update({ twoHands = false, dist = null,
            scale = this.currentScale, now = 0 } = {}) {
+    const prevNow = this.lastNow; this.lastNow = now;
     if (!twoHands || !(dist > 0)) {
       // One hand / no hands: pass ends, size held exactly as reached.
       const was = this.state;
@@ -115,8 +116,12 @@ export class ExpandGesture {
                event: 'candidate', direction: 0 };
     }
 
+    /* Frame-rate independent smoothing (time constant ~90ms): same
+       feel at 24fps or 60fps, no jump when inference rate changes. */
+    const dtMs = Math.min(120, Math.max(1, now - (prevNow ?? now)));
+    const alpha = 1 - Math.exp(-dtMs / 90);
     this.distSmooth = this.distSmooth === null ? dist
-      : this.distSmooth + (dist - this.distSmooth) * 0.35;
+      : this.distSmooth + (dist - this.distSmooth) * alpha;
 
     if (this.state === 'candidate') {
       /* Entry/re-entry settling (sir's bug): hands leaving the camera
