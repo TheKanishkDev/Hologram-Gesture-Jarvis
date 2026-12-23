@@ -72,7 +72,7 @@ button.ghost{background:transparent;border-color:rgba(143,184,201,.4);color:var(
 .banner button{flex:none}
 
 /* voice bar + camera */
-#voice-bar{position:fixed;left:22px;bottom:186px;z-index:7;
+#voice-bar{position:fixed;left:50%;transform:translateX(-50%);top:102px;z-index:7;
   display:flex;gap:14px;align-items:center;max-width:min(440px,62vw);
   background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:9px 20px}
 #listening-chip{color:var(--coral);letter-spacing:.25em;font-size:11px;white-space:nowrap;
@@ -140,9 +140,11 @@ button.ghost{background:transparent;border-color:rgba(143,184,201,.4);color:var(
 .app-card .card-status{font-size:10.5px;letter-spacing:.08em;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 body.card-open #card-ring{opacity:.25;transition:opacity .4s}
 
-#gesture-chip{position:fixed;left:22px;bottom:132px;z-index:7;
-  background:var(--panel);border:1px solid var(--gold);color:var(--gold);
-  border-radius:999px;padding:9px 18px;font-size:11px;letter-spacing:.28em}
+#gesture-chip{position:fixed;left:50%;transform:translateX(-50%);bottom:128px;z-index:7;
+  background:rgba(5,20,32,.88);border:1px solid var(--gold);color:var(--gold);
+  border-radius:999px;padding:10px 22px;font-size:12px;letter-spacing:.18em;
+  white-space:nowrap;max-width:94vw;overflow:hidden;text-overflow:ellipsis;
+  box-shadow:0 0 22px rgba(255,209,102,.25)}
 
 /* expanded card — cinematic zoom, honest open-in-new-tab */
 #card-expanded{position:fixed;inset:0;z-index:10;display:grid;place-items:center;
@@ -184,3 +186,75 @@ body.card-open #card-ring{opacity:.25;transition:opacity .4s}
   .app-card .card-status{display:none}
   #gesture-chip{bottom:170px}
 }
+
+/* gesture guide — always visible, compact, collapsible */
+#gesture-guide{position:fixed;left:22px;top:372px;width:238px;z-index:6;padding:12px 14px}
+#guide-head{display:flex;justify-content:space-between;align-items:center}
+#guide-toggle{padding:2px 10px;font-size:13px;line-height:1.4}
+#guide-rows{list-style:none;display:grid;gap:9px;margin-top:11px}
+#guide-rows li{display:flex;gap:10px;align-items:flex-start}
+.g-icon{flex:none;width:34px;height:26px;display:grid;place-items:center;font-size:13px;
+  color:var(--gold);border:1px solid rgba(255,209,102,.45);border-radius:7px;
+  background:rgba(255,209,102,.07)}
+#guide-rows strong{font-size:11px;letter-spacing:.16em;color:#fff}
+#guide-rows p{font-size:11.5px;line-height:1.45;color:var(--muted);margin-top:1px}
+#guide-tip{font-size:10.5px;line-height:1.45;color:var(--teal);margin-top:11px;
+  border-top:1px solid rgba(56,225,255,.18);padding-top:9px}
+#gesture-guide.collapsed #guide-rows,#gesture-guide.collapsed #guide-tip{display:none}
+
+/* cursor trail + clearer fingertip ring */
+.trail-dot{position:fixed;left:0;top:0;margin:-9px 0 0 -9px;border-radius:50%;
+  border:1.5px solid var(--gold);z-index:19;pointer-events:none}
+#cursor{width:32px;height:32px;margin:-16px 0 0 -16px;border-width:2.5px}
+#cursor::before{content:"";position:absolute;inset:-9px;border-radius:50%;
+  border:1px dashed rgba(255,209,102,.55)}
+
+/* dwell progress bar on hovered card */
+.app-card{overflow:hidden}
+.app-card::after{content:"";position:absolute;left:0;bottom:0;height:3px;
+  width:calc(var(--dwell,0)*100%);background:var(--gold);
+  box-shadow:0 0 10px rgba(255,209,102,.8);transition:width .08s linear}
+
+/* popup-blocked: OPEN button demands attention */
+#btn-open-app.attention{animation:open-pulse 1s ease-in-out infinite;
+  background:rgba(255,209,102,.2);color:#fff}
+@keyframes open-pulse{50%{box-shadow:0 0 34px rgba(255,209,102,.85);transform:scale(1.05)}}
+
+/* camera preview shrink toggle */
+#camera-box{cursor:pointer}
+#camera-box.mini{width:96px}
+#camera-box.mini #camera-caption{display:none}
+
+@media (max-height:820px){
+  #gesture-guide{top:346px;width:230px;padding:9px 12px}
+  #guide-rows{gap:6px;margin-top:7px}
+  #guide-rows strong{font-size:10.5px}
+  #guide-rows p{font-size:10.5px;line-height:1.35}
+  .g-icon{width:30px;height:22px;font-size:12px}
+  #guide-tip{display:none}
+}
+@media (max-width:900px){#gesture-guide{display:none}}
+
+/* HUMAN CONVERSATION MODE — video-clean: everything sweeps away, only human */
+#topbar,#systems,#model-info,#gesture-guide,#dock,#card-ring,#gesture-chip,#camera-box{
+  transition:opacity .7s cubic-bezier(.2,.8,.25,1),transform .7s cubic-bezier(.2,.8,.25,1)}
+body.human-clean #topbar{opacity:0;transform:translateY(-46px);pointer-events:none}
+body.human-clean #systems,body.human-clean #gesture-guide{
+  opacity:0;transform:translateX(-70px);pointer-events:none}
+body.human-clean #model-info{opacity:0;transform:translateX(70px);pointer-events:none}
+body.human-clean #dock{opacity:0;transform:translate(-50%,60px);pointer-events:none}
+body.human-clean #card-ring{opacity:0;transform:scale(1.18);pointer-events:none}
+body.human-clean #card-ring .app-card{pointer-events:none}
+body.human-clean #gesture-chip,body.human-clean #camera-box{
+  opacity:0;pointer-events:none}
+body.human-clean #vignette{
+  background:radial-gradient(ellipse at 50% 42%,rgba(46,230,200,.07),transparent 46%,rgba(0,2,8,.92) 100%)}
+#vignette{transition:background .8s}
+body.human-clean #voice-bar{top:auto;bottom:54px;background:transparent;border-color:transparent;
+  box-shadow:none;max-width:92vw}
+body.human-clean #transcript{font-size:16px;letter-spacing:.04em;
+  text-shadow:0 0 18px rgba(56,225,255,.6)}
+#clean-hint{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:7;
+  font-size:11px;letter-spacing:.28em;color:rgba(143,184,201,.75);white-space:nowrap;
+  animation:hint-in 1s .5s ease both}
+@keyframes hint-in{from{opacity:0;transform:translate(-50%,10px)}}
