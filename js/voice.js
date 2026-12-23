@@ -1,18 +1,91 @@
 // Continuous speech recognition with auto-restart + spoken replies.
 // Exact film voice cannot be copied; closest calm British male device voice.
+// One stable voice, one greeting (in main.js), silent until sir speaks.
+
+/* ---------- transcript normalisation (Hinglish + mishearings) ---------- */
+const WORD_FIXES = [
+  // wake word variations sir actually gets transcribed as
+  [/\b(javis|zarvis|jarwis|jarvish|jaavis|jarbis|travis|charvis)\b/g, 'jarvis'],
+  [/जार्विस|जाविस|जारविस/g, 'jarvis'],
+  // Hindi / Hinglish command verbs -> the English main.js understands
+  [/\b(kholo|khol do|kholna|khol)\b/g, 'open'],
+  [/खोलो|खोल दो/g, 'open'],
+  [/\b(band karo|band kar do|bandh karo)\b/g, 'close'],
+  [/बंद करो/g, 'close'],
+  [/\b(dikhao|dikha do|dikha)\b/g, 'show'],
+  [/दिखाओ/g, 'show'],
+  [/\b(mausam|mosam)\b/g, 'weather'],
+  [/मौसम/g, 'weather'],
+  [/\b(agla|aage wala)\b/g, 'next'],
+  [/\b(pichla|peeche wala)\b/g, 'previous'],
+  [/\b(chalao|chala do)\b/g, 'open'],
+  // app / model mishearings
+  [/\b(you tube|u tube|youtub|you tub)\b/g, 'youtube'],
+  [/\b(whats app|whats up|watsapp|whatsap)\b/g, 'whatsapp'],
+  [/\b(soul sink|sole sync|soul sing)\b/g, 'soulsync'],
+  [/\b(get hub|git hub|githab)\b/g, 'github'],
+  [/\b(link din|linked in|linkdin)\b/g, 'linkedin'],
+  [/\b(spotty fy|spot if i|spotifi)\b/g, 'spotify'],
+  [/\b(crome|chrom|krome)\b/g, 'chrome'],
+  [/\b(g mail|jee mail)\b/g, 'gmail'],
+  [/\b(hue man|hyuman)\b/g, 'human'],
+  [/\b(glow|global|glob)\b/g, 'globe'],
+  [/मेल/g, 'mail'],
+];
+const APP_WORDS = ['chrome', 'gmail', 'mail', 'youtube', 'whatsapp', 'soulsync',
+  'quorum', 'github', 'linkedin', 'spotify', 'weather', 'globe', 'human'];
+
+function editDistance(a, b) {
+  const d = Array.from({ length: a.length + 1 }, (_, i) => [i]);
+  for (let j = 1; j <= b.length; j++) d[0][j] = j;
+  for (let i = 1; i <= a.length; i++)
+    for (let j = 1; j <= b.length; j++)
+      d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1,
+        d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+  return d[a.length][b.length];
+}
+
+export function normalizeTranscript(raw) {
+  let t = ` ${String(raw || '').toLowerCase().trim()} `;
+  for (const [re, to] of WORD_FIXES) t = t.replace(re, to);
+  t = t.trim().replace(/\s+/g, ' ');
+  // Fuzzy-fix an app word only inside a command ("open youtubee"),
+  // never in free conversation where sir may mean something else.
+  if (/\b(open|show|launch|switch|close)\b/.test(t)) {
+    t = t.split(' ').map(w => {
+      if (w.length < 4 || APP_WORDS.includes(w)) return w;
+      const hit = APP_WORDS.find(a => Math.abs(a.length - w.length) <= 2 &&
+        editDistance(a, w) <= (a.length > 6 ? 2 : 1));
+      return hit || w;
+    }).join(' ');
+  }
+  return t;
+}
+
+const STRONG_COMMAND = /\b(open|launch|show|switch to|close|weather|next|previous|explode|assemble|full ?screen|reset view)\b/;
+const FILLER = /^(uh+|um+|hmm+|ah+|oh+|ha+|the|a|i|you)$/;
+
 export class VoiceEngine {
-  constructor({ onTranscript, onCommand, onState }) {
+  constructor({ onTranscript, onCommand, onState, onLevel }) {
     this.onTranscript = onTranscript;
     this.onCommand = onCommand;
     this.onState = onState;
+    this.onLevel = onLevel;      // optional mic-level hook (0..1)
+    this.level = 0;
     this.wantListening = false;
     this.recognition = null;
     this.restartTimer = null;
+    this.watchdog = null;
+    this.errorStreak = 0;
     this.speaking = false;
-    this.voice = null;          // ONE voice, chosen once, used for every line
-    this.speakToken = 0;        // newest utterance wins; older ones never play
+    this.voice = null;           // ONE voice, chosen once, used for every line
+    this.voiceLocked = false;    // locked after first utterance — never changes
+    this.speakToken = 0;         // newest utterance wins; older ones never play
     this.lastSpoken = { text: '', at: 0 };
-    this.muteUntil = 0;         // ignore mic while Jarvis speaks (no self-hearing loop)
+    this.currentSpeech = '';     // for echo detection / barge-in
+    this.muteUntil = 0;          // echo grace after Jarvis finishes speaking
+    this.lastCommand = { text: '', at: 0 };
+    this.interimTimer = null;
     if (window.speechSynthesis) {
       this.pickVoice();
       speechSynthesis.addEventListener?.('voiceschanged', () => this.pickVoice());
@@ -20,20 +93,30 @@ export class VoiceEngine {
   }
 
   pickVoice() {
-    if (this.voice || !window.speechSynthesis) return this.voice;
+    if (!window.speechSynthesis || this.voiceLocked) return this.voice;
     const voices = speechSynthesis.getVoices();
-    if (!voices.length) return null; // list loads async — wait, don't fall back to a different voice
+    if (!voices.length) return null; // list loads async — wait, don't fall back
     const score = v => {
+      const name = v.name.toLowerCase(), lang = v.lang.toLowerCase();
       let s = 0;
-      if (/en[-_]GB/i.test(v.lang)) s += 40;
-      if (/ryan|george|daniel|arthur|brian|thomas|oliver/i.test(v.name)) s += 30;
-      if (/natural|neural|online/i.test(v.name)) s += 25;
-      if (/male/i.test(v.name)) s += 10;
-      if (/female|zira|hazel|susan|libby|sonia/i.test(v.name)) s -= 40;
-      if (/^en/i.test(v.lang)) s += 5;
+      if (lang.startsWith('en-gb')) s += 50;
+      else if (lang.startsWith('en-in')) s += 18;
+      else if (lang.startsWith('en')) s += 10;
+      // Known calm British / natural male voices, best first.
+      if (/ryan/.test(name)) s += 45;
+      if (/thomas|george|daniel|arthur|oliver|brian|christopher|eric|guy|davis|steffan|andrew/.test(name)) s += 35;
+      if (/google uk english male/.test(name)) s += 40;
+      if (/natural|neural|online/.test(name)) s += 30;   // smooth, not robotic
+      if (/microsoft/.test(name)) s += 8;
+      if (/\bmale\b/.test(name)) s += 12;
+      if (/female|zira|hazel|susan|libby|sonia|heera|aria|jenny|samantha|karen|moira|fiona|veena|priya/.test(name)) s -= 60;
+      if (/compact|espeak|festival/.test(name)) s -= 30; // robotic engines
       return s;
     };
-    this.voice = [...voices].sort((a, b) => score(b) - score(a))[0] || null;
+    const best = [...voices].sort((a, b) => score(b) - score(a))[0] || null;
+    // Before first speech a better voice may still load — upgrade then,
+    // but once sir has heard a voice it stays that voice all session.
+    if (best && (!this.voice || score(best) > score(this.voice))) this.voice = best;
     return this.voice;
   }
 
@@ -43,15 +126,36 @@ export class VoiceEngine {
 
   async requestMic() {
     // Ask up front so the permission prompt rides the INITIALIZE tap.
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-    stream.getTracks().forEach(t => t.stop());
+    // Echo cancellation + noise suppression = sir heard clearly over speakers.
+    const stream = await navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+    });
+    if (this.onLevel) this.watchLevel(stream); // keep stream only for the meter
+    else stream.getTracks().forEach(t => t.stop());
+  }
+
+  watchLevel(stream) {
+    try {
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      const analyser = ctx.createAnalyser();
+      analyser.fftSize = 512;
+      ctx.createMediaStreamSource(stream).connect(analyser);
+      const buf = new Uint8Array(analyser.frequencyBinCount);
+      const tick = () => {
+        if (!this.wantListening && !this.speaking) { this.level = 0; }
+        analyser.getByteTimeDomainData(buf);
+        let peak = 0;
+        for (const v of buf) peak = Math.max(peak, Math.abs(v - 128) / 128);
+        this.level += (peak - this.level) * 0.4;
+        this.onLevel?.(this.level);
+        requestAnimationFrame(tick);
+      };
+      tick();
+    } catch { /* meter is optional — recognition still works */ }
   }
 
   start() {
-    if (!this.supported) {
-      this.onState?.('unsupported');
-      return false;
-    }
+    if (!this.supported) { this.onState?.('unsupported'); return false; }
     this.wantListening = true;
     this.spawn();
     return true;
@@ -60,8 +164,32 @@ export class VoiceEngine {
   stop() {
     this.wantListening = false;
     clearTimeout(this.restartTimer);
+    clearInterval(this.watchdog);
     try { this.recognition?.stop(); } catch { /* already stopped */ }
     this.onState?.('off');
+  }
+
+  isEcho(text) {
+    // Is this just Jarvis's own voice coming back through the mic?
+    if (!this.currentSpeech) return false;
+    const heard = new Set(normalizeTranscript(text).split(' ').filter(w => w.length > 2));
+    if (!heard.size) return true;
+    const spoken = new Set(normalizeTranscript(this.currentSpeech).split(' '));
+    let overlap = 0;
+    for (const w of heard) if (spoken.has(w)) overlap++;
+    return overlap / heard.size > 0.6;
+  }
+
+  deliver(rawText, { interim = false } = {}) {
+    const cmd = normalizeTranscript(rawText);
+    if (!cmd || cmd.length < 2 || FILLER.test(cmd)) return; // noise fragment
+    const now = Date.now();
+    const prev = this.lastCommand.text;
+    // Interim already fired this command; its final twin must not refire.
+    if (now - this.lastCommand.at < 2500 &&
+        (cmd === prev || cmd.startsWith(prev) || prev.startsWith(cmd))) return;
+    this.lastCommand = { text: cmd, at: now };
+    this.onCommand?.(cmd);
   }
 
   spawn() {
@@ -69,36 +197,89 @@ export class VoiceEngine {
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
     const rec = new SR();
     this.recognition = rec;
+    // en-IN hears sir's English + Hinglish words best; Devanagari that
+    // still slips through is normalised above.
     rec.lang = 'en-IN';
     rec.continuous = true;
     rec.interimResults = true;
-    rec.onstart = () => this.onState?.('listening');
+    rec.maxAlternatives = 3;
+    let lastAlive = Date.now();
+    rec.onstart = () => { lastAlive = Date.now(); this.errorStreak = 0; this.onState?.('listening'); };
+    rec.onaudiostart = rec.onspeechstart = () => { lastAlive = Date.now(); };
     rec.onresult = e => {
-      // Jarvis must never hear himself: while speaking (+ grace), drop mic input.
-      if (this.speaking || Date.now() < this.muteUntil) return;
-      let interim = '', final = '';
+      lastAlive = Date.now();
+      let interim = '', final = '', finalConf = 1;
       for (let i = e.resultIndex; i < e.results.length; i++) {
-        const t = e.results[i][0].transcript;
-        if (e.results[i].isFinal) final += t; else interim += t;
+        const res = e.results[i];
+        // Pick the alternative that most looks like a command to Jarvis.
+        let best = res[0];
+        for (let a = 1; a < res.length; a++) {
+          const t = normalizeTranscript(res[a].transcript);
+          if (STRONG_COMMAND.test(t) || t.includes('jarvis')) { best = res[a]; break; }
+        }
+        if (res.isFinal) { final += best.transcript; finalConf = best.confidence || 1; }
+        else interim += best.transcript;
       }
-      this.onTranscript?.((final || interim).trim(), Boolean(final));
-      if (final.trim()) this.onCommand?.(final.trim().toLowerCase());
+      const heard = (final || interim).trim();
+      if (!heard) return;
+      if (this.speaking || Date.now() < this.muteUntil) {
+        // Barge-in: sir talking over Jarvis (and it is not Jarvis's echo)
+        // stops Jarvis immediately and sir is heard.
+        const words = normalizeTranscript(heard).split(' ').filter(Boolean);
+        if (this.speaking && words.length >= 2 && !this.isEcho(heard)) {
+          this.interrupt();
+          this.onTranscript?.(heard, Boolean(final));
+          if (final) this.deliver(final);
+        }
+        return; // otherwise: never hear himself, no self-reply loop
+      }
+      this.onTranscript?.(heard, Boolean(final));
+      if (final.trim()) {
+        // Very low confidence + no command shape = room noise, ignore.
+        if (finalConf < 0.35 && !STRONG_COMMAND.test(normalizeTranscript(final))) return;
+        clearTimeout(this.interimTimer);
+        this.deliver(final);
+      } else if (STRONG_COMMAND.test(normalizeTranscript(interim))) {
+        // Fast reaction: a complete-looking command reacts from interim
+        // results after a short stability pause; the final is deduped.
+        clearTimeout(this.interimTimer);
+        const snapshot = interim;
+        this.interimTimer = setTimeout(() => this.deliver(snapshot, { interim: true }), 450);
+      }
     };
     rec.onerror = e => {
       if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
         this.wantListening = false;
         this.onState?.('blocked');
-      }
+      } else this.errorStreak++;
       // 'no-speech' / 'network' / 'aborted' fall through to onend restart.
     };
     rec.onend = () => {
       if (!this.wantListening) return;
       this.onState?.('restarting');
       clearTimeout(this.restartTimer);
-      this.restartTimer = setTimeout(() => this.spawn(), 350);
+      // Near-instant restart; back off only if errors keep repeating.
+      const delay = Math.min(120 * 2 ** Math.min(this.errorStreak, 4), 2000);
+      this.restartTimer = setTimeout(() => this.spawn(), delay);
     };
+    // Watchdog: if a session dies silently (no end event), revive it.
+    clearInterval(this.watchdog);
+    this.watchdog = setInterval(() => {
+      if (this.wantListening && this.recognition === rec &&
+          Date.now() - lastAlive > 25000) {
+        try { rec.stop(); } catch { this.spawn(); }
+      }
+    }, 5000);
     try { rec.start(); }
-    catch { this.restartTimer = setTimeout(() => this.spawn(), 600); }
+    catch { this.restartTimer = setTimeout(() => this.spawn(), 400); }
+  }
+
+  interrupt() {
+    this.speakToken++;
+    this.speaking = false;
+    this.currentSpeech = '';
+    this.muteUntil = 0;
+    try { speechSynthesis.cancel(); } catch { /* nothing playing */ }
   }
 
   async speak(text) {
@@ -108,23 +289,36 @@ export class VoiceEngine {
     if (text === this.lastSpoken.text && now - this.lastSpoken.at < 6000) return;
     this.lastSpoken = { text, at: now };
     const token = ++this.speakToken;
-    speechSynthesis.cancel(); // clear any queue — one utterance at a time
+    speechSynthesis.cancel(); // clear any queue — one voice, one line at a time
     // Wait (briefly) for the voice list so the FIRST line uses the same
     // chosen voice as every later line — no two-voices effect.
     for (let i = 0; i < 20 && !this.pickVoice(); i++)
       await new Promise(r => setTimeout(r, 100));
-    if (token !== this.speakToken) return; // superseded while waiting
-    const u = new SpeechSynthesisUtterance(text);
-    u.voice = this.voice;
-    u.lang = 'en-GB';
-    u.rate = 0.96; u.pitch = 0.82; u.volume = 1;
+    if (token !== this.speakToken) return; // superseded / barged-in
+    this.voiceLocked = true;
+    // Sentence chunks: long replies breathe naturally instead of one
+    // robotic run-on, and never clip mid-sentence.
+    const chunks = String(text).match(/[^.!?]+[.!?]+["']?\s*|[^.!?]+$/g)
+      ?.map(c => c.trim()).filter(Boolean) || [text];
     this.speaking = true;
-    this.muteUntil = Date.now() + 60000; // until onend resets it
-    u.onend = u.onerror = () => {
+    this.currentSpeech = text;
+    this.muteUntil = Date.now() + 120000; // until the last chunk ends
+    for (const chunk of chunks) {
       if (token !== this.speakToken) return;
-      this.speaking = false;
-      this.muteUntil = Date.now() + 700; // echo grace, then listen to sir again
-    };
-    speechSynthesis.speak(u);
+      await new Promise(resolve => {
+        const u = new SpeechSynthesisUtterance(chunk);
+        u.voice = this.voice;
+        u.lang = this.voice?.lang || 'en-GB';
+        u.rate = 0.98; u.pitch = 0.9; u.volume = 1; // calm, natural, not clipped
+        u.onend = u.onerror = resolve;
+        speechSynthesis.speak(u);
+      });
+      if (token === this.speakToken && chunks.length > 1)
+        await new Promise(r => setTimeout(r, 90)); // natural breath
+    }
+    if (token !== this.speakToken) return;
+    this.speaking = false;
+    this.currentSpeech = '';
+    this.muteUntil = Date.now() + 700; // echo grace, then listen to sir again
   }
 }
