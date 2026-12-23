@@ -41,9 +41,15 @@ const APPS = [
 ];
 
 /* ---------- renderer (smoothness: capped DPR + adaptive quality) ---------- */
-const renderer = new THREE.WebGLRenderer({ canvas: $('scene'), antialias: true, alpha: false });
+const renderer = new THREE.WebGLRenderer({ canvas: $('scene'), antialias: true,
+  alpha: false, powerPreference: 'high-performance', stencil: false });
 renderer.setClearColor(0x02070d);
-let pixelRatio = Math.min(devicePixelRatio || 1, 1.5);
+/* DPR 1.5 at 1080p = 2880x1620 of transparent wireframe overdraw —
+   the single biggest fill cost. 1.25 looks the same on a hologram
+   and renders ~30% fewer pixels; adaptive tiers below go lower
+   only if the frame rate actually needs it, and recover after. */
+const DPR_TIERS = [Math.min(devicePixelRatio || 1, 1.25), 1, 0.85, 0.7];
+let dprTier = 0, pixelRatio = DPR_TIERS[0];
 renderer.setPixelRatio(pixelRatio);
 const scene = new THREE.Scene();
 scene.fog = new THREE.FogExp2(0x02070d, 0.045);
@@ -155,9 +161,13 @@ function stepCards(dt) {
       if (home.y + c.y < 110) { c.y = 110 - home.y; c.vy = Math.abs(c.vy) * 0.55; }
       if (home.y + c.y > innerHeight - 150) { c.y = innerHeight - 150 - home.y; c.vy = -Math.abs(c.vy) * 0.55; }
     }
-    cardEls[i].style.setProperty('--dx', c.x.toFixed(1) + 'px');
-    cardEls[i].style.setProperty('--dy', c.y.toFixed(1) + 'px');
-    cardEls[i].style.zIndex = c.held ? 9 : '';
+    /* Write only on real movement: 9 cards x 2 var writes every frame
+       forced style recalc across the ring even when nothing moved. */
+    const dx = c.x.toFixed(1), dy = c.y.toFixed(1);
+    if (c._dx !== dx) { c._dx = dx; cardEls[i].style.setProperty('--dx', dx + 'px'); }
+    if (c._dy !== dy) { c._dy = dy; cardEls[i].style.setProperty('--dy', dy + 'px'); }
+    const z = c.held ? 9 : '';
+    if (c._z !== z) { c._z = z; cardEls[i].style.zIndex = z; }
   });
 }
 function focusCard(i) {
@@ -600,7 +610,7 @@ const trail = [0, 1, 2].map(i => {
   return { el, x: innerWidth / 2, y: innerHeight / 2 };
 });
 const cursor = { x: innerWidth / 2, y: innerHeight / 2, tx: innerWidth / 2, ty: innerHeight / 2 };
-let lastHandSeenAt = 0; const nowMs = () => performance.now();
+let lastHandSeenAt = 0, lastHoverCardEl = null; const nowMs = () => performance.now();
 let pinchDown = false, lastPinchAt = 0, dwellEl = null, dwellSince = 0,
     hoverCandidate = -1, hoverSince = 0, prevCursorPx = null, rotVel = { x: 0, y: 0 },
     zoomDistSmooth = null,
@@ -720,12 +730,17 @@ const gestures = new GestureEngine($('camera'), $('landmarks'), {
     /* Fingertip hover focuses a card — sticky: a new card must be hovered
        deliberately (~220ms) before focus switches, so it never flickers
        between neighbouring cards. Dwell bar on the card shows progress. */
+    /* ONE hit-test per hand result, reused below. elementFromPoint
+       forces layout; it was running 3x per result (hover/pinch/button). */
+    const hitEl = document.elementFromPoint(cursor.tx, cursor.ty);
     const hoverCard = cleanMode || twoHands || h.frozen || !modeLock.allows('hover-focus') ? null   // fist forming: focus frozen too
-      : document.elementFromPoint(cursor.tx, cursor.ty)?.closest('.app-card');
-    cardEls.forEach(el => {
-      el.classList.toggle('hover', el === hoverCard);
-      if (el !== hoverCard) el.style.setProperty('--dwell', 0);
-    });
+      : hitEl?.closest('.app-card');
+    if (hoverCard !== lastHoverCardEl) {
+      lastHoverCardEl?.classList.remove('hover');
+      lastHoverCardEl?.style.setProperty('--dwell', 0);
+      hoverCard?.classList.add('hover');
+      lastHoverCardEl = hoverCard;
+    }
     if (hoverCard && expandedCard === null && !h.fist) {
       const idx = +hoverCard.dataset.index;
       if (idx === focusedCard) {
@@ -760,11 +775,14 @@ const gestures = new GestureEngine($('camera'), $('landmarks'), {
           : 'OPEN HAND · SWIPE OR FIST TO CLOSE CARD')
       : hoverCard ? `POINT · ${APPS[+hoverCard.dataset.index].name.toUpperCase()} — ${expandMode ? 'PINCH OR FIST-OPEN TO OPEN THE APP DIRECTLY' : 'FIST, THEN OPEN HAND, TO OPEN IT'}`
       : 'POINT · MOVE YOUR FINGER OVER A CARD';
-    $('sys-gesture').textContent = gestureLabel;
-    chip.textContent = gestureLabel;
-    $('camera-caption').textContent =
-      `HAND TRACKING · ${h.gesture === 'openHand' ? 'OPEN HAND' : h.gesture.toUpperCase()}` +
+    if (chip.textContent !== gestureLabel) {
+      chip.textContent = gestureLabel;
+      $('sys-gesture').textContent = gestureLabel;
+    }
+    const caption = `HAND TRACKING · ${h.gesture === 'openHand' ? 'OPEN HAND' : h.gesture.toUpperCase()}` +
       (stats?.fps ? ` · ${Math.round(stats.fps)} FPS` : '');
+    if ($('camera-caption').textContent !== caption)
+      $('camera-caption').textContent = caption;
 
     /* Pinch-grab-carry (proven Jarvis pattern): pinch ON a card grabs it,
        hand carries it through the air, release drops/throws it with
@@ -773,7 +791,7 @@ const gestures = new GestureEngine($('camera'), $('landmarks'), {
     if (cleanMode && h.pinch && !pinchDown && !twoHands) modeLock.acquire('pinch-model');
     if (!cleanMode && h.pinch && !pinchDown && !twoHands && now - lastPinchAt > 250 && modeLock.allows('pinch-grab')) {
       lastPinchAt = now;
-      const el = document.elementFromPoint(cursor.tx, cursor.ty)?.closest('button');
+      const el = hitEl?.closest('button');
       if (el?.classList.contains('app-card') && expandedCard === null) {
         dragCard = +el.dataset.index; dragStartAt = now; dragMovedPx = 0;
         const c = cardPhys[dragCard], r = el.getBoundingClientRect();
@@ -821,8 +839,7 @@ const gestures = new GestureEngine($('camera'), $('landmarks'), {
 
     /* No dwell-click: a resting fingertip never clicks anything (that is
        how the HUMAN tab used to trigger by itself). Pinch confirms. */
-    const hover = cleanMode ? null
-      : document.elementFromPoint(cursor.tx, cursor.ty)?.closest('button');
+    const hover = cleanMode ? null : hitEl?.closest('button');
     cursorEl.style.setProperty('--dwell', 0);
 
     /* Pinch grabs the central hologram itself: particles open/expand while
@@ -995,7 +1012,16 @@ if (params.has('dragdemo')) { const c = cardPhys[1]; c.x = 260; c.y = 120; c.vx 
 if (params.has('settled') && current?.update) // audit: skip formation
   for (let i = 0; i < 220; i++)
     current.update(i * 0.05, 0.05, forceSpeak, weatherOpen, 1);
-let lastT = performance.now(), fpsFrames = 0, fpsSince = lastT, lowFpsStreak = 0;
+let lastT = performance.now(), fpsFrames = 0, fpsSince = lastT,
+    lowFpsStreak = 0, highFpsStreak = 0, tierCooldownUntil = 0;
+function applyDprTier() {
+  pixelRatio = DPR_TIERS[dprTier];
+  renderer.setPixelRatio(pixelRatio); resize();
+  /* Lowest tiers also pause decorative CSS animation (card float,
+     trail dots) — gestures/models/cards all keep working. */
+  document.body.classList.toggle('perf-low', dprTier >= 2);
+  tierCooldownUntil = performance.now() + 2500;
+}
 function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(0.05, (now - lastT) / 1000); lastT = now;
@@ -1005,12 +1031,18 @@ function frame(now) {
     const fps = Math.round(fpsFrames * 1000 / (now - fpsSince));
     $('fps').textContent = fps;
     fpsFrames = 0; fpsSince = now;
-    if (fps < 45 && pixelRatio > 1) {          // adaptive: protect smoothness
-      if (++lowFpsStreak >= 2) {
-        pixelRatio = Math.max(1, pixelRatio - 0.25);
-        renderer.setPixelRatio(pixelRatio); resize(); lowFpsStreak = 0;
-      }
-    } else lowFpsStreak = 0;
+    /* Adaptive quality with hysteresis: step DOWN fast when lagging
+       (<50fps twice), step back UP only after sustained 58+ so the
+       resolution never oscillates. Cooldown after every change. */
+    if (now > tierCooldownUntil) {
+      if (fps < 50 && dprTier < DPR_TIERS.length - 1) {
+        if (++lowFpsStreak >= 2) { dprTier++; applyDprTier(); lowFpsStreak = 0; }
+        highFpsStreak = 0;
+      } else if (fps >= 58 && dprTier > 0) {
+        if (++highFpsStreak >= 6) { dprTier--; applyDprTier(); highFpsStreak = 0; }
+        lowFpsStreak = 0;
+      } else { lowFpsStreak = 0; highFpsStreak = 0; }
+    }
   }
 
   cleanBoost += ((cleanMode ? 1.38 : 1) - cleanBoost) * Math.min(1, dt * 3.2);
@@ -1048,8 +1080,8 @@ function frame(now) {
     const targetX = weatherOpen ? -0.85 : 0;      // make room for the card
     current.group.position.x += (targetX - current.group.position.x) * Math.min(1, dt * 2.6);
     for (const s of current.spin) {
-      if (s.curve) s.o.position.copy(
-        s.curve.getPoint((now * 0.0001 * s.speed * 10 + s.offset) % 1));
+      if (s.curve) s.curve.getPoint(
+        (now * 0.0001 * s.speed * 10 + s.offset) % 1, s.o.position);
       else s.o.rotation[s.axis] += s.speed * dt;
     }
     if (current.explode)
@@ -1057,18 +1089,23 @@ function frame(now) {
         p.position.copy(p.userData.home)
           .addScaledVector(p.userData.dir, explodeT * 0.55);
   }
-  $('stat-rot').textContent = `${Math.round(THREE.MathUtils.radToDeg(view.rotY) % 360)}°`;
-  $('stat-scale').textContent = `${Math.round(view.scale * 100)}%`;
+  const rotTxt = `${Math.round(THREE.MathUtils.radToDeg(view.rotY) % 360)}°`;
+  if ($('stat-rot').textContent !== rotTxt) $('stat-rot').textContent = rotTxt;
+  const scaleTxt = `${Math.round(view.scale * 100)}%`;
+  if ($('stat-scale').textContent !== scaleTxt) $('stat-scale').textContent = scaleTxt;
 
   stepCards(dt);
   cursor.x += (cursor.tx - cursor.x) * Math.min(1, dt * 26);
   cursor.y += (cursor.ty - cursor.y) * Math.min(1, dt * 26);
-  cursorEl.style.transform = `translate(${cursor.x}px,${cursor.y}px)`;
-  trail.forEach((dot, i) => {
-    const k = Math.min(1, dt * (11 - i * 3));
-    dot.x += (cursor.x - dot.x) * k; dot.y += (cursor.y - dot.y) * k;
-    dot.el.style.transform = `translate(${dot.x}px,${dot.y}px)`;
-  });
+  if (!cursorEl.hidden) {
+    cursorEl.style.transform = `translate(${cursor.x}px,${cursor.y}px)`;
+    trail.forEach((dot, i) => {
+      const k = Math.min(1, dt * (11 - i * 3));
+      dot.x += (cursor.x - dot.x) * k; dot.y += (cursor.y - dot.y) * k;
+      if (!dot.el.hidden)
+        dot.el.style.transform = `translate(${dot.x}px,${dot.y}px)`;
+    });
+  }
 
   renderer.render(scene, camera);
 }

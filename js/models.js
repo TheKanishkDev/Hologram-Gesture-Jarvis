@@ -3,23 +3,75 @@ import * as THREE from 'three';
 export const CYAN = 0x38e1ff, TEAL = 0x2ee6c8, GOLD = 0xffd166,
              VIOLET = 0x9d7bff, CORAL = 0xff7a6b, BLUE = 0x3d7bff;
 
-const wire = (geo, color, opacity = 0.85) => new THREE.Mesh(geo,
-  new THREE.MeshBasicMaterial({ color, wireframe: true, transparent: true, opacity }));
-const solid = (geo, color, opacity = 0.9) => new THREE.Mesh(geo,
-  new THREE.MeshBasicMaterial({ color, transparent: true, opacity }));
+/* Shared-material cache: the suit alone had 126 unique materials.
+   Static hologram parts share by (kind,color,opacity); parts whose
+   opacity is animated at runtime (human glow/rings) stay unique.
+   depthWrite off: everything here is translucent hologram — writing
+   depth only costs fill and hides wireframe behind fill. */
+const matCache = new Map();
+const sharedMat = (kind, color, opacity) => {
+  opacity = Math.round(opacity * 5) / 5;   // quantize: more sharing, same look
+  const key = `${kind}|${color}|${opacity}`;
+  if (!matCache.has(key)) matCache.set(key, new THREE.MeshBasicMaterial({
+    color, wireframe: kind === 'wire', transparent: true, opacity,
+    depthWrite: false }));
+  return matCache.get(key);
+};
+const wire = (geo, color, opacity = 0.85, shared = true) => new THREE.Mesh(geo,
+  shared ? sharedMat('wire', color, opacity)
+    : new THREE.MeshBasicMaterial({ color, wireframe: true, transparent: true, opacity, depthWrite: false }));
+const solid = (geo, color, opacity = 0.9, shared = true) => new THREE.Mesh(geo,
+  shared ? sharedMat('solid', color, opacity)
+    : new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false }));
 const points = (positions, color, size = 0.035, opacity = 0.9) => {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   return new THREE.Points(g, new THREE.PointsMaterial({
     color, size, transparent: true, opacity, depthWrite: false }));
 };
-const ring = (r, color, tube = 0.012, opacity = 0.9) =>
-  wire(new THREE.TorusGeometry(r, tube, 8, 96), color, opacity);
+const ring = (r, color, tube = 0.012, opacity = 0.9, shared = true) =>
+  wire(new THREE.TorusGeometry(r, tube, 6, 64), color, opacity, shared);
+
+
+/* Merge static meshes under a root by shared material into one mesh
+   per material (baked transforms). The suit went 126 draw calls ->
+   ~20: same pixels, far less driver/CPU overhead per frame. Meshes in
+   `keep` (spinning rings etc.) and Points/Lines are left alone. */
+function mergeStatic(root, keep = new Set()) {
+  root.updateMatrixWorld(true);
+  const inv = new THREE.Matrix4().copy(root.matrixWorld).invert();
+  const byMat = new Map(), remove = [];
+  root.traverse(o => {
+    if (!o.isMesh || keep.has(o)) return;
+    const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry;
+    const pos = g.attributes.position.array;
+    const m = new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld);
+    const v = new THREE.Vector3(), out = new Float32Array(pos.length);
+    for (let i = 0; i < pos.length; i += 3) {
+      v.fromArray(pos, i).applyMatrix4(m); v.toArray(out, i);
+    }
+    if (!byMat.has(o.material)) byMat.set(o.material, []);
+    byMat.get(o.material).push(out);
+    remove.push(o);
+  });
+  remove.forEach(o => o.parent?.remove(o));
+  for (const [mat, chunks] of byMat) {
+    const total = chunks.reduce((n, c) => n + c.length, 0);
+    const arr = new Float32Array(total); let off = 0;
+    for (const c of chunks) { arr.set(c, off); off += c.length; }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(arr, 3));
+    const mesh = new THREE.Mesh(g, mat);
+    mesh.frustumCulled = false;
+    root.add(mesh);
+  }
+  return root;
+}
 
 function arcReactor() {
   const g = new THREE.Group(), spin = [];
-  const core = solid(new THREE.SphereGeometry(0.42, 32, 32), 0xbdf3ff, 0.95);
-  const coreGlow = solid(new THREE.SphereGeometry(0.58, 32, 32), CYAN, 0.16);
+  const core = solid(new THREE.SphereGeometry(0.42, 24, 18), 0xbdf3ff, 0.95);
+  const coreGlow = solid(new THREE.SphereGeometry(0.58, 20, 14), CYAN, 0.16);
   g.add(core, coreGlow); spin.push({ o: coreGlow, axis: 'y', speed: 0.4 });
   [[1.05, CYAN, 'x', 0.55], [1.3, TEAL, 'y', -0.4], [1.55, GOLD, 'z', 0.3],
    [1.8, VIOLET, 'x', -0.22]].forEach(([r, c, axis, speed], i) => {
@@ -34,6 +86,7 @@ function arcReactor() {
       block.rotation.z = a;
       t.add(block);
     }
+    mergeStatic(holder);
     g.add(holder); spin.push({ o: holder, axis, speed });
   });
   const dust = [];
@@ -49,7 +102,7 @@ function arcReactor() {
 
 function earthGlobe() {
   const g = new THREE.Group(), spin = [], R = 1.55;
-  const sphere = wire(new THREE.SphereGeometry(R, 36, 24), BLUE, 0.32);
+  const sphere = wire(new THREE.SphereGeometry(R, 28, 20), BLUE, 0.32);
   g.add(sphere); spin.push({ o: sphere, axis: 'y', speed: 0.12 });
   const land = [];
   for (let i = 0; i < 1100; i++) {
@@ -105,20 +158,20 @@ function ironSuit() {
   };
   const line = (parent, pts, color, r=0.008, op=0.9) => {
     const curve = new THREE.CatmullRomCurve3(pts.map(p=>new THREE.Vector3(...p)));
-    const m = new THREE.Mesh(new THREE.TubeGeometry(curve, 32, r, 6),
+    const m = new THREE.Mesh(new THREE.TubeGeometry(curve, 20, r, 5),
       new THREE.MeshBasicMaterial({color, transparent:true, opacity:op}));
     parent.add(m); return m;
   };
   const glowDisc = (parent, x, y, z, r, color=0xd8f7ff) => {
-    const d = solid(new THREE.CylinderGeometry(r, r, 0.03, 28), color, 0.98);
+    const d = solid(new THREE.CylinderGeometry(r, r, 0.03, 24), color, 0.98);
     d.rotation.x = Math.PI/2; d.position.set(x,y,z); parent.add(d);
-    const halo = solid(new THREE.SphereGeometry(r*1.7, 18, 14), CYAN, 0.13);
+    const halo = solid(new THREE.SphereGeometry(r*1.7, 14, 10), CYAN, 0.13);
     halo.position.set(x,y,z); parent.add(halo); return d;
   };
 
   /* HELMET — red shell + sculpted gold faceplate */
   const helmet = part([0, 1.1, 0]);
-  const shell = armor(helmet, new THREE.SphereGeometry(0.37, 36, 26), RED, 0, 1.64, -0.05, 0.16, 0.5);
+  const shell = armor(helmet, new THREE.SphereGeometry(0.37, 26, 19), RED, 0, 1.64, -0.05, 0.16, 0.5);
   shell.scale.set(1.04, 1.14, 1.04);
   const fp = new THREE.Shape();
   fp.moveTo(-0.255, 0.30);
@@ -129,7 +182,7 @@ function ironSuit() {
   fp.bezierCurveTo(0.285, 0.02, 0.30, 0.16, 0.255, 0.30);
   fp.bezierCurveTo(0.14, 0.375, -0.14, 0.375, -0.255, 0.30);
   const face = armor(helmet, new THREE.ExtrudeGeometry(fp,
-    {depth:0.15, bevelEnabled:true, bevelThickness:0.045, bevelSize:0.035, bevelSegments:3, curveSegments:24}),
+    {depth:0.15, bevelEnabled:true, bevelThickness:0.045, bevelSize:0.035, bevelSegments:2, curveSegments:14}),
     GOLD, 0, 1.63, 0.16, 0.58, 0.38);
   // brow ridge + cheek seams + jaw line (panel lines)
   line(helmet, [[-0.26,1.86,0.36],[-0.12,1.905,0.41],[0.12,1.905,0.41],[0.26,1.86,0.36]], DEEP, 0.011);
@@ -142,10 +195,10 @@ function ironSuit() {
     eyeGlow.scale.set(1.5,0.5,0.4); eyeGlow.position.copy(eye.position);
     eyeGlow.rotation.z = -s*0.16; helmet.add(eyeGlow);
     // ear pod
-    const ear = armor(helmet, new THREE.CylinderGeometry(0.085,0.085,0.07,20), GOLD, s*0.345, 1.62, 0.0, 0.3, 0.7);
+    const ear = armor(helmet, new THREE.CylinderGeometry(0.085,0.085,0.07,16), GOLD, s*0.345, 1.62, 0.0, 0.3, 0.7);
     ear.rotation.z = Math.PI/2;
   });
-  const crown = armor(helmet, new THREE.SphereGeometry(0.375,32,14,0,Math.PI*2,0,1.05), RED, 0,1.66,-0.03,0.34,0.5);
+  const crown = armor(helmet, new THREE.SphereGeometry(0.375,26,12,0,Math.PI*2,0,1.05), RED, 0,1.66,-0.03,0.34,0.5);
   crown.scale.set(1.02,1.12,1.05);
   // mouth grille slits
   [-0.028,0,0.028].forEach(dy=>{
@@ -163,16 +216,16 @@ function ironSuit() {
 
   /* TORSO — tapered chest, pec plates, abs, reactor */
   const torso = part([0,0,-0.7]);
-  const chest = armor(torso, new THREE.CylinderGeometry(0.54,0.35,1.08,28,4), RED, 0,0.58,0, 0.26,0.40);
+  const chest = armor(torso, new THREE.CylinderGeometry(0.54,0.35,1.08,22,3), RED, 0,0.58,0, 0.26,0.40);
   chest.scale.set(1.28,1,0.64);
   [-1,1].forEach(s=>{
-    const pec = armor(torso, new THREE.SphereGeometry(0.34,26,18), s<0?RED:DEEP, s*0.285,0.88,0.20,0.22,0.55);
+    const pec = armor(torso, new THREE.SphereGeometry(0.34,20,14), s<0?RED:DEEP, s*0.285,0.88,0.20,0.22,0.55);
     pec.scale.set(1.08,0.72,0.42); pec.rotation.z = -s*0.10;
     line(torso, [[s*0.06,1.06,0.36],[s*0.34,1.02,0.34],[s*0.56,0.86,0.22],[s*0.60,0.62,0.10]], GOLD, 0.010);
     line(torso, [[s*0.58,0.55,0.14],[s*0.46,0.30,0.24],[s*0.30,0.08,0.26]], CYAN, 0.007, 0.75);
   });
   for (let i=0;i<3;i++){ // abs segments
-    const ab = armor(torso, new THREE.SphereGeometry(0.30,22,14), i%2?DEEP:RED, 0,0.34-i*0.21,0.13,0.30,0.45);
+    const ab = armor(torso, new THREE.SphereGeometry(0.30,18,12), i%2?DEEP:RED, 0,0.34-i*0.21,0.13,0.30,0.45);
     ab.scale.set(1.18,0.34,0.42);
   }
   line(torso, [[0,0.62,0.38],[0,0.30,0.34],[0,-0.05,0.28]], GOLD, 0.008);
@@ -190,43 +243,43 @@ function ironSuit() {
 
   /* PELVIS */
   const pelvis = part([0,-0.4,-0.7]);
-  const pel = armor(pelvis, new THREE.CylinderGeometry(0.42,0.34,0.42,24), GOLD, 0,-0.18,0,0.18,0.5);
+  const pel = armor(pelvis, new THREE.CylinderGeometry(0.42,0.34,0.42,20), GOLD, 0,-0.18,0,0.18,0.5);
   pel.scale.set(1.22,1,0.66);
   line(pelvis, [[-0.48,-0.05,0.16],[0,-0.14,0.30],[0.48,-0.05,0.16]], RED, 0.011);
 
   /* ARMS + LEGS */
   [-1,1].forEach(s=>{
     const arm = part([s*1.5,0.35,0]);
-    const pauldron = armor(arm, new THREE.SphereGeometry(0.35,28,20), RED, s*0.80,1.04,0,0.20,0.55);
+    const pauldron = armor(arm, new THREE.SphereGeometry(0.35,22,16), RED, s*0.80,1.04,0,0.20,0.55);
     pauldron.scale.set(1.18,0.72,1.02);
-    const pauldron2 = armor(arm, new THREE.SphereGeometry(0.27,24,16), GOLD, s*0.86,0.88,0.02,0.22,0.6);
+    const pauldron2 = armor(arm, new THREE.SphereGeometry(0.27,20,14), GOLD, s*0.86,0.88,0.02,0.22,0.6);
     pauldron2.scale.set(1.08,0.58,0.95);
-    const upper = armor(arm, new THREE.CylinderGeometry(0.19,0.14,0.82,20), DEEP, s*0.94,0.44,0,0.28,0.45);
+    const upper = armor(arm, new THREE.CylinderGeometry(0.19,0.14,0.82,16), DEEP, s*0.94,0.44,0,0.28,0.45);
     upper.rotation.z = s*0.10;
-    const elbow = armor(arm, new THREE.SphereGeometry(0.145,18,14), GOLD, s*0.99,0.0,0.01,0.3,0.7);
-    const fore = armor(arm, new THREE.CylinderGeometry(0.145,0.205,0.80,20), RED, s*1.04,-0.44,0.03,0.30,0.50);
+    const elbow = armor(arm, new THREE.SphereGeometry(0.145,14,10), GOLD, s*0.99,0.0,0.01,0.3,0.7);
+    const fore = armor(arm, new THREE.CylinderGeometry(0.145,0.205,0.80,16), RED, s*1.04,-0.44,0.03,0.30,0.50);
     fore.rotation.z = s*0.06;
     [0.68,0.30,-0.22,-0.62].forEach((y,i)=>{
       const band = ring(i<2?0.175:0.195, i%2?RED:GOLD, 0.009, 0.65);
       band.rotation.x=Math.PI/2; band.position.set(s*(0.90+ (0.68-y)*0.09), y, 0.02); arm.add(band);
     });
-    const hand = armor(arm, new THREE.SphereGeometry(0.16,18,14), GOLD, s*1.08,-0.96,0.06,0.28,0.65);
+    const hand = armor(arm, new THREE.SphereGeometry(0.16,14,10), GOLD, s*1.08,-0.96,0.06,0.28,0.65);
     hand.scale.set(0.9,1.12,0.9);
     glowDisc(arm, s*1.08,-0.96,0.21, 0.075);   // repulsor palm
 
     const leg = part([s*0.9,-1.1,0]);
-    const thigh = armor(leg, new THREE.CylinderGeometry(0.26,0.185,0.98,22), RED, s*0.34,-0.72,0,0.28,0.45);
+    const thigh = armor(leg, new THREE.CylinderGeometry(0.26,0.185,0.98,18), RED, s*0.34,-0.72,0,0.28,0.45);
     thigh.rotation.z = s*0.03;
-    const knee = armor(leg, new THREE.CylinderGeometry(0.16,0.16,0.09,22), GOLD, s*0.36,-1.24,0.10,0.3,0.7);
+    const knee = armor(leg, new THREE.CylinderGeometry(0.16,0.16,0.09,18), GOLD, s*0.36,-1.24,0.10,0.3,0.7);
     knee.rotation.x = Math.PI/2;
-    const shin = armor(leg, new THREE.CylinderGeometry(0.17,0.22,0.96,22), DEEP, s*0.37,-1.74,0,0.30,0.50);
+    const shin = armor(leg, new THREE.CylinderGeometry(0.17,0.22,0.96,18), DEEP, s*0.37,-1.74,0,0.30,0.50);
     [-0.45,-1.05,-1.55,-2.02].forEach((y,i)=>{
       const band = ring(i<2?0.225:0.205, i%2?GOLD:RED, 0.009, 0.65);
       band.rotation.x=Math.PI/2; band.position.set(s*0.36,y,0); leg.add(band);
     });
     line(leg, [[s*0.20,-0.35,0.20],[s*0.30,-0.95,0.22],[s*0.36,-1.45,0.20],[s*0.37,-2.05,0.18]], GOLD, 0.008);
     const boot = armor(leg, new THREE.BoxGeometry(0.30,0.16,0.58), RED, s*0.37,-2.30,0.13,0.22,0.6);
-    const toe = armor(leg, new THREE.SphereGeometry(0.15,16,12), GOLD, s*0.37,-2.32,0.40,0.28,0.65);
+    const toe = armor(leg, new THREE.SphereGeometry(0.15,14,10), GOLD, s*0.37,-2.32,0.40,0.28,0.65);
     toe.scale.set(1,0.55,1);
   });
 
@@ -247,6 +300,8 @@ function ironSuit() {
   const halo2 = ring(1.65, GOLD, 0.008, 0.45);
   halo2.rotation.x = Math.PI/2; halo2.position.y = -2.40; g.add(halo2);
   spin.push({o:halo,axis:'z',speed:0.25},{o:halo2,axis:'z',speed:-0.35});
+  const spinning = new Set(spin.map(s2 => s2.o));
+  parts.forEach(partGrp => mergeStatic(partGrp, spinning));
   g.scale.setScalar(0.80);
   g.position.y = 0.18;
   return { group: g, spin, explode: parts };
@@ -261,7 +316,7 @@ function quorumCluster() {
     const node = new THREE.Group();
     node.position.set(Math.cos(a) * 1.6, Math.sin(a) * 1.6, 0);
     node.add(wire(new THREE.IcosahedronGeometry(0.42, 1), leader ? GOLD : CYAN, 0.9));
-    node.add(solid(new THREE.SphereGeometry(0.13, 16, 16), leader ? GOLD : TEAL));
+    node.add(solid(new THREE.SphereGeometry(0.13, 14, 10), leader ? GOLD : TEAL));
     const halo = ring(0.62, leader ? GOLD : VIOLET, 0.01, 0.7);
     node.add(halo); spin.push({ o: halo, axis: 'y', speed: leader ? 1.2 : 0.6 });
     node.userData = { name: names[i], leader };
@@ -296,7 +351,8 @@ function turbine() {
     blade.rotation.y = 0.55;
     rotor.add(blade);
   }
-  rotor.add(solid(new THREE.SphereGeometry(0.34, 20, 16), GOLD));
+  mergeStatic(rotor);
+  rotor.add(solid(new THREE.SphereGeometry(0.34, 18, 12), GOLD));
   rotor.add(wire(new THREE.CylinderGeometry(0.2, 0.34, 0.9, 16), CORAL, 0.8));
   g.add(rotor); spin.push({ o: rotor, axis: 'z', speed: 2.4 });
   [[1.85, GOLD, 0.3], [2.1, VIOLET, -0.2]].forEach(([r, c, speed]) => {
@@ -489,7 +545,7 @@ function humanAvatar() {
   const arm = new THREE.Group();
   arm.position.set(1.02, 0.72, 0);
   arm.add(new THREE.Points(armGeo, bodyMat));
-  const handGlow = solid(new THREE.SphereGeometry(0.11, 16, 12), GOLD, 0.0);
+  const handGlow = solid(new THREE.SphereGeometry(0.11, 16, 12), GOLD, 0.0, false);
   handGlow.position.set(0.25, -1.95, 0.12);
   arm.add(handGlow);
   g.add(arm);
@@ -512,7 +568,7 @@ function humanAvatar() {
   const upperLip = lipPoints(1, GOLD), lowerLip = lipPoints(-1, TEAL);
   const mouthCavity = solid(new THREE.SphereGeometry(1, 16, 12), 0x02141c, 0.92);
   mouthCavity.scale.set(0.068, 0.004, 0.02); mouthCavity.position.z = -0.012;
-  const mouthGlow = solid(new THREE.SphereGeometry(1, 16, 12), GOLD, 0.0);
+  const mouthGlow = solid(new THREE.SphereGeometry(1, 16, 12), GOLD, 0.0, false);
   mouthGlow.scale.set(0.08, 0.018, 0.02);
   mouth.add(mouthCavity, upperLip, lowerLip, mouthGlow);
   g.add(mouth);
@@ -528,10 +584,10 @@ function humanAvatar() {
   core.position.set(0, 0.52, 0.43); g.add(core);
   const coreRing = ring(0.115, GOLD, 0.008, 0.9);
   coreRing.position.copy(core.position); g.add(coreRing);
-  const coreGlow = solid(new THREE.SphereGeometry(0.105, 20, 16), GOLD, 0.08);
+  const coreGlow = solid(new THREE.SphereGeometry(0.105, 20, 16), GOLD, 0.08, false);
   coreGlow.position.copy(core.position); g.add(coreGlow);
   const voiceRings = [0, 1, 2].map(i => {
-    const r = ring(0.16, i === 1 ? TEAL : GOLD, 0.005, 0);
+    const r = ring(0.16, i === 1 ? TEAL : GOLD, 0.005, 0, false);
     r.position.copy(core.position); g.add(r); return r;
   });
   [[1.25, TEAL, 0.35], [1.48, VIOLET, -0.22]].forEach(([r, c, speed], i) => {

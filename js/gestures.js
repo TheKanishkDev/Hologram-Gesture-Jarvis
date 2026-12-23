@@ -57,7 +57,14 @@ export class GestureEngine {
     if (!this.running) return;
     const step = async () => {
       if (!this.running) return;
-      if (!this.busy && this.video.readyState >= 2) {
+      /* Inference capped ~45/s: uncapped 60fps MediaPipe (full model,
+         1280x720) competed with rendering for the same GPU and the
+         whole page lagged. Still newest-frame-only — frames between
+         inferences are dropped, never queued — and 45/s is well past
+         what the vote/hold gesture logic needs to feel instant. */
+      if (!this.busy && this.video.readyState >= 2 &&
+          performance.now() - (this.lastSendAt || 0) >= 22) {
+        this.lastSendAt = performance.now();
         this.busy = true;
         const t0 = performance.now();
         try { await this.hands.send({ image: this.video }); }
@@ -93,9 +100,12 @@ export class GestureEngine {
 
   draw(hands) {
     const { overlay, ctx, video } = this;
-    if (overlay.width !== video.videoWidth) {
-      overlay.width = video.videoWidth || 640;
-      overlay.height = video.videoHeight || 480;
+    /* Overlay at half video res (CSS stretches it): quarter the
+       canvas pixels to clear/stroke every result, same look. */
+    const ow = Math.round((video.videoWidth || 640) / 2);
+    if (overlay.width !== ow) {
+      overlay.width = ow;
+      overlay.height = Math.round((video.videoHeight || 480) / 2);
     }
     ctx.clearRect(0, 0, overlay.width, overlay.height);
     const links = [[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],
