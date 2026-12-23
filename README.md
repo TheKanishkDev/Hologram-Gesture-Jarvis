@@ -61,15 +61,17 @@ camera/mic work). Opening via `file://` will NOT get camera/mic.
   SoulSync/Quorum/Google, follow-ups; commands always take priority.
   Replies are short, spoken in the closest calm British male voice,
   address sir, and show in the transcript while the mouth moves
-- Expand mode (latched): two-fist expand grows the hologram large, the
-  whole HUD sweeps away leaving a clean screen, and the app cards move
-  INSIDE the hologram (3x3 orbit) where pinch / fist-open opens the
-  proper app directly (same-tab smooth transition, never popup-blocked).
-  It stays expanded when the hand leaves the frame — only fists-together
-  shrink, open-hand swipe, voice "back/close", or Esc exits to the HUD
+- Expand gesture (ratchet): both fists shown = ARM only ("ready to
+  expand", nothing grows); then both hands open (all ten fingers) and
+  pulled apart expands the hologram following hand distance. The size
+  reached STAYS — fists again + open + apart expands further from there,
+  never snapping back between passes or on hand removal. Past the
+  threshold the HUD sweeps away (clean screen) and app cards move INSIDE
+  the hologram (3x3 orbit), pinch / fist-open opens the proper app
+  directly. Only voice "shrink/back", open-hand swipe, or Esc exits
 - MediaPipe Hands gestures: fingertip cursor, pinch focus/click, pinch
   the hologram itself to grab it (particles open while held, pinch-drag
-  rotates, release settles), two-fist apart/together zoom (two-hand pinch also zooms), pinch-hold button confirm (no dwell-click),
+  rotates, release settles), expand ratchet (fists arm, open hands apart grow, size latched), pinch-hold button confirm (no dwell-click),
   fist-freeze→open-hand proper app launch, open-hand swipe left/right in the air to
   switch holograms (all six; card/weather open → swipe closes that
   instead; pointing/pinch never triggers), visible gesture chip
@@ -88,8 +90,11 @@ Built for Kanishka Gupta.
   only "switch to human" or the HUMAN tab.
 - Pointing (index up, rest folded) is never a fist; fist needs the index
   folded too. Cursor tracks the fingertip while pointing.
-- ONE tracking at a time: pinch-carry / pinch-model / fist / two-fist each
+- ONE tracking at a time: pinch-carry / pinch-model / fist / expand each
   lock out every other gesture until released.
 - Voice: listen → analyze → act. Only complete utterances, intent must be
   clear, ambiguous hearing asks sir yes/no first. Natural pace (rate 1.09,
   pitch 1.0), most human voice preferred, short crisp replies.
+- Expand gesture replaced (2026-12-23 late): fists alone only arm;
+  open both hands (ten fingers) + apart expands; ratchet keeps size
+  between passes, second pass grows further. No two-hand pinch zoom.
