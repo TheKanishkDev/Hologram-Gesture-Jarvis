@@ -644,6 +644,12 @@ const gestures = new GestureEngine($('camera'), $('landmarks'), {
       ? Math.hypot(hands[0].palm.x - hands[1].palm.x,
                    hands[0].palm.y - hands[1].palm.y) : null;
     if (twoHands) { fistArmedAt = 0; fistSince = 0; }  // never an app-open arm
+    /* Candidate must reset the moment fewer than two hands are seen
+       (or another mode owns tracking): a stale candidate anchor from
+       before the hands left the camera made their return — closer
+       together — read as a deliberate shrink (sir's bug). */
+    if (!twoHands && expandGesture.state !== 'idle' && !expandGesture.active)
+      expandGesture.update({ twoHands: false, now, scale: view.targetScale });
     if ((twoHands || expandGesture.active) &&
         (!modeLock.mode || modeLock.mode === 'expand' ||
          modeLock.mode === 'fist')) {

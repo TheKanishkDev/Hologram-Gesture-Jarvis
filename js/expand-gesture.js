@@ -18,6 +18,7 @@ const CONFIRM_RATIO = 0.045;  // movement must pass this to count
 const CONFIRM_MS = 90;        // ...and hold that direction this long
 const REANCHOR_MS = 1400;     // still two hands: re-anchor, no drift build-up
 const STILL_END_MS = 900;     // tracking pass ends when hands hold still
+const SETTLE_MS = 380;        // entry/re-entry settling: re-anchor only
 const EXPONENT = 0.68;        // distance ratio -> scale, firm but not jumpy
 
 const clampScale = s => Math.min(EXPAND_MAX_SCALE,
@@ -36,6 +37,7 @@ export class ExpandGesture {
     this.lastMoveAt = 0;
     this.lastMoveScale = scale;
     this.direction = 0;         // last confirmed direction while tracking
+    this.settleUntil = 0;       // no apart/together counts before this
   }
 
   // Active = confirmed two-hand sizing owns tracking (mode lock).
@@ -52,6 +54,7 @@ export class ExpandGesture {
     this.distSmooth = null;
     this.confirmDir = 0;
     this.direction = 0;
+    this.settleUntil = 0;
   }
   syncScale(scale) {            // external change (voice expand / wheel)
     if (this.state === 'tracking' && this.currentScale > 0)
@@ -60,7 +63,7 @@ export class ExpandGesture {
     this.currentScale = scale;
   }
 
-  #startCandidate(dist, scale, now) {
+  #startCandidate(dist, scale, now, settle = false) {
     this.state = 'candidate';
     this.currentScale = scale;
     this.anchorScale = scale;
@@ -70,6 +73,8 @@ export class ExpandGesture {
     this.confirmDir = 0;
     this.confirmSince = 0;
     this.direction = 0;
+    // Fresh entry/re-entry settles first (see candidate branch).
+    this.settleUntil = settle ? now + SETTLE_MS : 0;
   }
 
   #desiredScale() {
@@ -97,6 +102,7 @@ export class ExpandGesture {
       this.distSmooth = null;
       this.confirmDir = 0;
       this.direction = 0;
+      this.settleUntil = 0;
       if (was === 'idle') this.currentScale = scale;
       return { state: this.state, scale: this.currentScale,
                event: was === 'tracking' ? 'pass-end' : null,
@@ -104,7 +110,7 @@ export class ExpandGesture {
     }
 
     if (this.state === 'idle') {
-      this.#startCandidate(dist, scale, now);
+      this.#startCandidate(dist, scale, now, true);
       return { state: this.state, scale: this.currentScale,
                event: 'candidate', direction: 0 };
     }
@@ -113,6 +119,22 @@ export class ExpandGesture {
       : this.distSmooth + (dist - this.distSmooth) * 0.35;
 
     if (this.state === 'candidate') {
+      /* Entry/re-entry settling (sir's bug): hands leaving the camera
+         and coming back closer together read as a deliberate shrink
+         against the old anchor. While settling, continuously
+         re-anchor at the CURRENT size and distance and count no
+         apart/together movement at all — hands merely appearing
+         changes nothing. Only clear movement after settling counts:
+         apart then expands further, together shrinks to normal. */
+      if (now < this.settleUntil) {
+        this.anchorDist = Math.max(0.05, this.distSmooth);
+        this.anchorScale = scale;
+        this.currentScale = scale;
+        this.candidateSince = now;
+        this.confirmDir = 0; this.confirmSince = 0;
+        return { state: this.state, scale: this.currentScale,
+                 event: null, direction: 0 };
+      }
       // Two hands present but not deliberately moving: keep re-anchoring
       // at the current size/distance so presence alone changes nothing.
       if (now - this.candidateSince > REANCHOR_MS) {
@@ -155,6 +177,7 @@ export class ExpandGesture {
       this.distSmooth = null;
       this.confirmDir = 0;
       this.direction = 0;
+      this.settleUntil = 0;
       return { state: this.state, scale: this.currentScale,
                event: 'pass-end', direction: 0 };
     }

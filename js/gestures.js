@@ -146,6 +146,11 @@ export function classify(lm) {
     landmarks: lm, handSize, pinchRatio, fingers,
     indexExtended, indexCurled, pointing,
     cursor: { x: 1 - cx, y: cy },
+    // Raw points for the stabilizer's anchored pinch: the fingertip is
+    // where sir hovers; the pinch point sits LOWER (thumb below index),
+    // so switching to it directly made the cursor drop on pinch.
+    fingertip: { x: 1 - lm[8].x, y: lm[8].y },
+    pinchPoint: { x: 1 - (lm[4].x + lm[8].x) / 2, y: (lm[4].y + lm[8].y) / 2 },
     pinch, pinchDist, curled, extended,
     // FIST only when the index is folded too — pointing is never a fist.
     fist: indexCurled && curled >= 3 && !pinch,
@@ -286,6 +291,7 @@ class GestureState {
     h.openHand = this.state === 'openHand';
     h.gesture = this.state;
     h.fistForming = want === 'fist' && h.indexCurled; // index folding shut
+    h.pinchForming = want === 'pinch' && this.state !== 'pinch';
     return this.state;
   }
   reset() { this.state = 'point'; this.candidate = null; }
@@ -293,44 +299,114 @@ class GestureState {
 
 export class HandStabilizer {
   constructor() {
-    this.cursorF = new PointFilter();
+    this.cursorF = new PointFilter();   // fingertip (hover) filter
+    this.pinchF = new PointFilter();    // pinch-point filter, per grab
     this.palmF = new PointFilter();
     this.palm2F = new PointFilter();
     this.g1 = new GestureState();
     this.g2 = new GestureState();
     this.frozenCursor = null;
     this.lastSeen = 0;
+    this.lastHandCount = 0;
+    /* Anchored pinch (sir's bug): hovering a card then pinching made
+       the cursor drop, because the pinch point (thumb-index midpoint)
+       sits below the fingertip he was hovering with. Now the cursor
+       anchors at the last stable hover position the moment a pinch
+       starts forming, and during the pinch only the pinch point's
+       MOVEMENT from its grab position is applied — so the grab point
+       and card offset are preserved exactly, with no downward jump.
+       On release the offset decays back to the fingertip smoothly,
+       with no upward jump either. */
+    this.lastHover = null;      // last stable hover, raw coords
+    this.pinchAnchor = null;    // cursor position locked at grab
+    this.grabPinch = null;      // pinch point at confirmed grab
+    this.pinchCursor = null;    // current anchored cursor, raw coords
+    this.releaseOffset = null;  // decaying offset after release
+    this.releaseAt = 0;
+  }
+  #resetPinch() {
+    this.pinchAnchor = null; this.grabPinch = null;
+    this.pinchCursor = null; this.releaseOffset = null;
+    this.pinchF.reset();
   }
   update(hands, now = performance.now()) {
     if (!hands.length) {
       if (now - this.lastSeen > 350) {   // hand really gone: reset cleanly
         this.cursorF.reset(); this.palmF.reset(); this.palm2F.reset();
         this.g1.reset(); this.g2.reset(); this.frozenCursor = null;
+        this.lastHover = null; this.#resetPinch(); this.lastHandCount = 0;
       }
       return hands;
     }
     this.lastSeen = now;
+    /* Hand-count change (a hand left/returned, or hands swapped order):
+       palm filters must not carry stale positions into the two-hand
+       distance — that jump read as a shrink on expand re-entry. */
+    if (hands.length !== this.lastHandCount) {
+      this.palmF.reset(); this.palm2F.reset();
+      if (hands.length < 2) this.g2.reset();
+      this.lastHandCount = hands.length;
+    }
     const t = now / 1000, h = hands[0];
     this.g1.update(h, now);
+    const tip = this.cursorF.update(h.fingertip || h.cursor, t);
     /* SIR'S RULE: closing the finger into a fist = FREEZE. From the first
        frame the fist starts forming, cursor and focus stop dead where
        they were — the curling fingertip must not drag anything. */
     if (h.fist || h.fistForming) {
-      if (!this.frozenCursor && this.cursorF.out)
-        this.frozenCursor = mapCursor(this.cursorF.out);
-      h.cursor = this.frozenCursor || mapCursor(h.cursor);
+      if (!this.frozenCursor)
+        this.frozenCursor = mapCursor(this.pinchCursor || this.lastHover || tip);
+      h.cursor = this.frozenCursor;
       h.frozen = true;
+      this.#resetPinch();
     } else {
       this.frozenCursor = null;
-      h.cursor = mapCursor(this.cursorF.update(h.cursor, t));
       h.frozen = false;
+      // Pinch approaching/forming: thumb closing in (ratio falling)
+      // before the confirmed pinch state. Anchor NOW, at hover.
+      const approaching = h.pinch || h.pinchForming ||
+        (h.pinchRatio < 0.50 && !h.pointing);
+      if (approaching && !this.pinchAnchor) {
+        this.pinchAnchor = { ...(this.lastHover || tip) };
+        this.pinchCursor = { ...this.pinchAnchor };
+        this.releaseOffset = null;
+      }
+      if (h.pinch && this.pinchAnchor) {
+        const pp = this.pinchF.update(h.pinchPoint || h.cursor, t);
+        if (!this.grabPinch) this.grabPinch = { ...pp };
+        this.pinchCursor = {
+          x: this.pinchAnchor.x + (pp.x - this.grabPinch.x),
+          y: this.pinchAnchor.y + (pp.y - this.grabPinch.y),
+        };
+        h.cursor = mapCursor(this.pinchCursor);
+      } else if (this.pinchAnchor && approaching) {
+        h.cursor = mapCursor(this.pinchCursor);   // forming: hold hover
+      } else {
+        if (this.pinchAnchor) {
+          // Released: decay the anchored offset back to the fingertip.
+          const base = this.pinchCursor || this.pinchAnchor;
+          this.releaseOffset = { x: base.x - tip.x, y: base.y - tip.y };
+          this.releaseAt = now;
+          this.pinchAnchor = null; this.grabPinch = null;
+          this.pinchCursor = null; this.pinchF.reset();
+        }
+        let cur = tip;
+        if (this.releaseOffset) {
+          const k = Math.exp(-(now - this.releaseAt) / 130);
+          if (k < 0.02) this.releaseOffset = null;
+          else cur = { x: tip.x + this.releaseOffset.x * k,
+                       y: tip.y + this.releaseOffset.y * k };
+        }
+        if (!this.releaseOffset) this.lastHover = { ...tip };
+        h.cursor = mapCursor(cur);
+      }
     }
     h.palm = this.palmF.update(h.palm, t);
 
     if (hands[1]) {
       this.g2.update(hands[1], now);
       hands[1].palm = this.palm2F.update(hands[1].palm, t);
-    } else this.g2.reset();
+    }
     return hands;
   }
 }
