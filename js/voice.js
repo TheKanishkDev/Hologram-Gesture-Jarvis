@@ -9,6 +9,32 @@ export class VoiceEngine {
     this.recognition = null;
     this.restartTimer = null;
     this.speaking = false;
+    this.voice = null;          // ONE voice, chosen once, used for every line
+    this.speakToken = 0;        // newest utterance wins; older ones never play
+    this.lastSpoken = { text: '', at: 0 };
+    this.muteUntil = 0;         // ignore mic while Jarvis speaks (no self-hearing loop)
+    if (window.speechSynthesis) {
+      this.pickVoice();
+      speechSynthesis.addEventListener?.('voiceschanged', () => this.pickVoice());
+    }
+  }
+
+  pickVoice() {
+    if (this.voice || !window.speechSynthesis) return this.voice;
+    const voices = speechSynthesis.getVoices();
+    if (!voices.length) return null; // list loads async — wait, don't fall back to a different voice
+    const score = v => {
+      let s = 0;
+      if (/en[-_]GB/i.test(v.lang)) s += 40;
+      if (/ryan|george|daniel|arthur|brian|thomas|oliver/i.test(v.name)) s += 30;
+      if (/natural|neural|online/i.test(v.name)) s += 25;
+      if (/male/i.test(v.name)) s += 10;
+      if (/female|zira|hazel|susan|libby|sonia/i.test(v.name)) s -= 40;
+      if (/^en/i.test(v.lang)) s += 5;
+      return s;
+    };
+    this.voice = [...voices].sort((a, b) => score(b) - score(a))[0] || null;
+    return this.voice;
   }
 
   get supported() {
@@ -48,6 +74,8 @@ export class VoiceEngine {
     rec.interimResults = true;
     rec.onstart = () => this.onState?.('listening');
     rec.onresult = e => {
+      // Jarvis must never hear himself: while speaking (+ grace), drop mic input.
+      if (this.speaking || Date.now() < this.muteUntil) return;
       let interim = '', final = '';
       for (let i = e.resultIndex; i < e.results.length; i++) {
         const t = e.results[i][0].transcript;
@@ -73,28 +101,30 @@ export class VoiceEngine {
     catch { this.restartTimer = setTimeout(() => this.spawn(), 600); }
   }
 
-  speak(text) {
-    if (!window.speechSynthesis) return;
-    speechSynthesis.cancel();
+  async speak(text) {
+    if (!window.speechSynthesis || !text) return;
+    const now = Date.now();
+    // Dedupe: the same line never plays twice in a row.
+    if (text === this.lastSpoken.text && now - this.lastSpoken.at < 6000) return;
+    this.lastSpoken = { text, at: now };
+    const token = ++this.speakToken;
+    speechSynthesis.cancel(); // clear any queue — one utterance at a time
+    // Wait (briefly) for the voice list so the FIRST line uses the same
+    // chosen voice as every later line — no two-voices effect.
+    for (let i = 0; i < 20 && !this.pickVoice(); i++)
+      await new Promise(r => setTimeout(r, 100));
+    if (token !== this.speakToken) return; // superseded while waiting
     const u = new SpeechSynthesisUtterance(text);
-    const voices = speechSynthesis.getVoices();
-    /* Closest calm British male — the default Jarvis voice sir hears.
-       Prefer natural/neural British male voices; avoid robotic defaults. */
-    const score = v => {
-      let s = 0;
-      if (/en[-_]GB/i.test(v.lang)) s += 40;
-      if (/ryan|george|daniel|arthur|brian|thomas|oliver/i.test(v.name)) s += 30;
-      if (/natural|neural|online/i.test(v.name)) s += 25;
-      if (/male/i.test(v.name)) s += 10;
-      if (/female|zira|hazel|susan|libby|sonia/i.test(v.name)) s -= 40;
-      if (/^en/i.test(v.lang)) s += 5;
-      return s;
-    };
-    u.voice = [...voices].sort((a, b) => score(b) - score(a))[0] || null;
+    u.voice = this.voice;
     u.lang = 'en-GB';
     u.rate = 0.96; u.pitch = 0.82; u.volume = 1;
     this.speaking = true;
-    u.onend = u.onerror = () => { this.speaking = false; };
+    this.muteUntil = Date.now() + 60000; // until onend resets it
+    u.onend = u.onerror = () => {
+      if (token !== this.speakToken) return;
+      this.speaking = false;
+      this.muteUntil = Date.now() + 700; // echo grace, then listen to sir again
+    };
     speechSynthesis.speak(u);
   }
 }

@@ -411,7 +411,7 @@ let pinchDown = false, lastPinchAt = 0, dwellEl = null, dwellSince = 0,
     hoverCandidate = -1, hoverSince = 0, prevCursorPx = null, rotVel = { x: 0, y: 0 },
     zoomDistSmooth = null,
     lastSwipeAt = 0, prevPalmX = null, prevTwoHand = null, compressing = false,
-    fistSince = 0, fistArmedAt = 0, lastFistTriggerAt = 0,
+    fistSince = 0, fistArmedAt = 0, lastFistTriggerAt = 0, twoFistZooming = false,
     grabbingModel = false, grabT = 0, palmTrail = [];
 
 const gestures = new GestureEngine($('camera'), $('landmarks'), {
@@ -435,17 +435,28 @@ const gestures = new GestureEngine($('camera'), $('landmarks'), {
     cursor.ty = h.cursor.y * innerHeight;
     cursorEl.hidden = false;
     trail.forEach(d => d.el.hidden = false);
-    compressing = h.fist && expandedCard === null;
+    compressing = false;   // fist = freeze, nothing moves (sir's rule)
     const now = performance.now();
+    const twoFists = hands.length > 1 && h.fist && hands[1].fist;
+    if (twoFists) twoFistZooming = true;
+    if (hands.length < 2 && !h.fist) twoFistZooming = false;
 
-    /* Fist close → open hand: expand / close the focused card (once). */
-    if (h.fist) {
+    /* Fist (freeze) → open hand: the PROPER APP opens directly (sir's
+       rule) — no popup card first. Only if Chrome blocks the tab does the
+       expanded card appear, with its pulsing OPEN button as fallback.
+       Suppressed during/after two-fist zoom so opening both hands after
+       zooming never launches an app by accident. */
+    if (h.fist && !twoFists && !twoFistZooming) {
       if (!fistSince) fistSince = now;
       if (now - fistSince >= 250 && !fistArmedAt) fistArmedAt = now;
-    } else if (!cleanMode && h.openHand && fistArmedAt && now - fistArmedAt < 3000 &&
-               now - lastFistTriggerAt > 1200) {
+    } else if (!cleanMode && h.openHand && fistArmedAt && !twoFistZooming &&
+               now - fistArmedAt < 3000 && now - lastFistTriggerAt > 1200) {
       lastFistTriggerAt = now; fistArmedAt = 0; fistSince = 0;
-      expandedCard === null ? expandCard(focusedCard, true) : closeCard(true);
+      if (expandedCard !== null) closeCard(true);
+      else if (!openApp(APPS[focusedCard].name, APPS[focusedCard].url)) {
+        expandCard(focusedCard);          // popup blocked: fallback card
+        $('btn-open-app').classList.add('attention');
+      }
     } else if (!h.fist && fistArmedAt && now - fistArmedAt >= 3000) {
       fistArmedAt = 0; fistSince = 0;               // stale arm expires
     } else if (!h.fist && !fistArmedAt) fistSince = 0;
@@ -456,7 +467,7 @@ const gestures = new GestureEngine($('camera'), $('landmarks'), {
     /* Fingertip hover focuses a card — sticky: a new card must be hovered
        deliberately (~220ms) before focus switches, so it never flickers
        between neighbouring cards. Dwell bar on the card shows progress. */
-    const hoverCard = cleanMode ? null
+    const hoverCard = cleanMode || h.frozen ? null   // fist forming: focus frozen too
       : document.elementFromPoint(cursor.tx, cursor.ty)?.closest('.app-card');
     cardEls.forEach(el => {
       el.classList.toggle('hover', el === hoverCard);
@@ -477,18 +488,18 @@ const gestures = new GestureEngine($('camera'), $('landmarks'), {
 
     const focusedName = APPS[focusedCard].name;
     const gestureLabel =
-      hands.length > 1 && h.pinch ? 'TWO-HAND PINCH · PULL APART / PUSH TOGETHER TO ZOOM'
+      twoFists ? 'TWO FISTS · MOVE HANDS APART TO EXPAND, TOGETHER TO SHRINK'
       : h.fist && fistArmedAt ? (expandedCard === null
-          ? `FIST DETECTED — NOW OPEN YOUR HAND TO EXPAND ${focusedName.toUpperCase()}`
-          : 'FIST DETECTED — NOW OPEN YOUR HAND TO CLOSE')
-      : h.fist ? 'FIST · HOLD A MOMENT…'
+          ? `FIST — FROZEN. OPEN YOUR HAND TO OPEN ${focusedName.toUpperCase()}`
+          : 'FIST — FROZEN. OPEN YOUR HAND TO CLOSE')
+      : h.fist ? 'FIST · FROZEN — HOLD A MOMENT…'
       : h.pinch ? `PINCH · HOLDING ${MODELS[currentIndex].name} — DRAG TO ROTATE, RELEASE TO SETTLE`
       : h.openHand ? (weatherOpen ? 'OPEN HAND · SWIPE TO DISMISS WEATHER'
           : expandedCard === null
           ? (cleanMode ? 'OPEN HAND · SWIPE LEFT / RIGHT TO SWITCH HOLOGRAM'
-             : `OPEN HAND · SWIPE TO SWITCH HOLOGRAM · FIST THEN OPEN EXPANDS ${focusedName.toUpperCase()}`)
+             : `OPEN HAND · SWIPE TO SWITCH HOLOGRAM · FIST THEN OPEN OPENS ${focusedName.toUpperCase()}`)
           : 'OPEN HAND · SWIPE OR FIST TO CLOSE CARD')
-      : hoverCard ? `POINT · ${APPS[+hoverCard.dataset.index].name.toUpperCase()} — FIST, THEN OPEN HAND, TO EXPAND`
+      : hoverCard ? `POINT · ${APPS[+hoverCard.dataset.index].name.toUpperCase()} — FIST, THEN OPEN HAND, TO OPEN IT`
       : 'POINT · MOVE YOUR FINGER OVER A CARD';
     $('sys-gesture').textContent = gestureLabel;
     chip.textContent = gestureLabel;
@@ -547,20 +558,23 @@ const gestures = new GestureEngine($('camera'), $('landmarks'), {
     }
     prevPalmX = h.palm.x;
 
-    // two-hand zoom (pinch with both hands and pull apart / push together)
-    if (hands.length > 1) {
+    /* SIR'S RULE: two-fist expand zoom. Join both hands, make fists with
+       BOTH — the system locks on — then hands apart = model expands with
+       the distance, hands together = it shrinks. (Two-hand pinch also
+       still zooms.) Smoothed distance + deadzone: steady fists, steady size. */
+    if (hands.length > 1 && (twoFists || (hands[0].pinch && hands[1].pinch))) {
       const dRaw = Math.hypot(hands[0].palm.x - hands[1].palm.x,
                               hands[0].palm.y - hands[1].palm.y);
       zoomDistSmooth = zoomDistSmooth === null ? dRaw
-        : zoomDistSmooth + (dRaw - zoomDistSmooth) * 0.35;
+        : zoomDistSmooth + (dRaw - zoomDistSmooth) * 0.3;
       if (prevTwoHand) {
         const ratio = zoomDistSmooth / prevTwoHand;
-        if (Math.abs(ratio - 1) > 0.004)          // deadzone: steady hands, steady zoom
+        if (Math.abs(ratio - 1) > 0.005)          // deadzone
           view.targetScale = THREE.MathUtils.clamp(
-            view.targetScale * THREE.MathUtils.clamp(ratio, 0.94, 1.06), 0.45, 2.2);
+            view.targetScale * THREE.MathUtils.clamp(ratio, 0.93, 1.07), 0.45, 2.6);
       }
       prevTwoHand = zoomDistSmooth;
-      if (hands[0].pinch && hands[1].pinch) grabbingModel = true;
+      grabbingModel = true;
     } else { prevTwoHand = null; zoomDistSmooth = null; }
   },
   onError: () => {},
@@ -651,16 +665,23 @@ addEventListener('keydown', e => {
 });
 
 /* ---------- initialize ---------- */
+/* ONE greeting, once, then silence until sir speaks. */
+let greeted = false;
+function greetOnce() {
+  if (greeted) return;
+  greeted = true;
+  voice.speak('Welcome back, sir. All systems are online.');
+}
 $('btn-initialize').addEventListener('click', async () => {
   clearBanners();
   $('initialize').hidden = true;
   // Camera + mic permission first, riding this tap, then engines start.
   await Promise.allSettled([startGestures(), startVoice()]);
-  voice.speak('Good evening, sir. Hologram gesture interface online.');
+  greetOnce();
 });
 $('btn-mouse-only').addEventListener('click', () => {
   $('initialize').hidden = true;
-  voice.speak('Mouse control active, sir. Gestures and voice are one tap away in the toolbar.');
+  greetOnce();
 });
 
 /* ---------- render loop: interpolation + adaptive quality ---------- */
