@@ -5,6 +5,8 @@ import { VoiceEngine } from './voice.js';
 import { converse } from './brain.js';
 import { analyzeIntent } from './intent.js';
 import { ModeLock } from './mode-lock.js';
+import { ExpandGesture } from './expand-gesture.js';
+import { AppWindowManager, APP_PLACEHOLDER } from './app-window.js';
 
 const $ = id => document.getElementById(id);
 /* Floating app cards (NEXUS ring). x/y = centre % of viewport. */
@@ -69,6 +71,7 @@ MODELS.forEach((m, i) => {
 /* ---------- floating app cards ---------- */
 let focusedCard = 1, expandedCard = null;   // Mail focused by default
 let expandMode = false;   // latched expanded-globe mode (sir's rule)
+const expandGesture = new ExpandGesture();  // fists arm -> open apart ratchet
 const cardEls = APPS.map((app, i) => {
   const b = document.createElement('button');
   b.type = 'button'; b.className = 'app-card'; b.dataset.index = i;
@@ -216,11 +219,12 @@ function exitClean(announce = false) {
   $('clean-hint').hidden = true;
   if (announce) voice.speak('Everything is back, sir.');
 }
-/* EXPAND MODE (sir's rules): two-fist expand latches — model grows large,
-   everything else sweeps away, cards come INSIDE the globe, and it STAYS
-   expanded when the hand leaves. Only shrink gesture, swipe, voice
-   "back/close", or Esc exits and restores the HUD. */
-function enterExpand(announce = false) {
+/* EXPAND MODE (sir's rules): both fists ARM, both hands open + apart
+   expands with a ratchet (size reached stays, next pass grows further).
+   Past the threshold everything else sweeps away, cards come INSIDE the
+   globe, and it STAYS expanded when the hand leaves. Only explicit
+   voice "shrink/back", swipe, or Esc exits and restores the HUD. */
+function enterExpand(announce = false, snap = true) {
   if (expandMode) return;
   expandMode = true;
   if (expandedCard !== null) closeCard();
@@ -228,16 +232,21 @@ function enterExpand(announce = false) {
   exitClean();
   document.body.classList.add('model-expanded');
   $('expand-hint').hidden = false;
-  view.targetScale = Math.max(view.targetScale, 2.05);
+  // Voice/wheel entry snaps large; gesture entry keeps the size the
+  // ratchet has reached so far and keeps growing from there.
+  if (snap) view.targetScale = Math.max(view.targetScale, 2.05);
+  expandGesture.syncScale(view.targetScale);
   layoutCards();
   if (announce) voice.speak('Expanded, sir. Your apps are inside the hologram.');
 }
 function exitExpand(announce = false) {
   if (!expandMode) return;
   expandMode = false;
-  document.body.classList.remove('model-expanded');
+  document.body.classList.remove('model-expanded', 'expand-armed');
   $('expand-hint').hidden = true;
   view.targetScale = 1;
+  expandGesture.reset(1);   // explicit exit is the ONLY scale reset
+  modeLock.release('expand');
   layoutCards();
   if (MODELS[currentIndex].id === 'human') enterClean();
   if (announce) voice.speak('Back to normal, sir.');
@@ -276,34 +285,62 @@ function selectModel(i, announce = false) {
 function dispose(obj) {
   obj.traverse(o => { o.geometry?.dispose(); o.material?.dispose?.(); });
 }
-/* Proper app opening — ALWAYS works, never "popup blocked".
-   Chrome blocks window.open from gesture/voice (no user activation), so
-   the app opens through an invisible link behind the card with a smooth
-   cinematic transition in the SAME tab. Back button returns to Jarvis. */
-let openingApp = false;
+/* Proper app opening — ANOTHER tab, Jarvis page stays open (sir's rule).
+   Gesture/voice window.open is popup-blocked (no user activation), so on
+   the INITIALIZE click we prime a named app window; later opens navigate
+   that window. If it was closed and popups are not allowed, we say so
+   clearly, expand the card and pulse its OPEN button — a real click on
+   it always opens the app tab. NEVER same-tab navigation. */
+const appWindow = new AppWindowManager();
+let openingApp = false, popupGuidanceShown = false;
+try { popupGuidanceShown = localStorage.getItem('jarvis-popup-guidance') === '1'; } catch {}
+function primeAppWindow() {
+  const ok = appWindow.prime(APP_PLACEHOLDER);
+  if (ok) { try { window.focus(); } catch {} return true; }
+  if (!popupGuidanceShown) {
+    popupGuidanceShown = true;
+    try { localStorage.setItem('jarvis-popup-guidance', '1'); } catch {}
+    banner('Sir, Chrome blocked the app tab. Click the popup icon in the ' +
+      'address bar and choose “Always allow popups for this site”, then ' +
+      'press this button — apps will open in their own tab, Jarvis stays here.',
+      'OPEN APP TAB', () => primeAppWindow(), true);
+  }
+  return false;
+}
 function openApp(label, url) {
   if (openingApp) return true;
   openingApp = true;
-  voice.speak(`Opening ${label}, sir.`);
   const app = APPS.find(a => a.url === url);
   const veil = document.createElement('div');
   veil.id = 'app-transition';
   veil.style.setProperty('--accent', app?.accent || '#38e1ff');
   veil.innerHTML = `<div class="at-icon">${app?.icon || '◎'}</div>
     <div class="at-name">${label.toUpperCase()}</div>
-    <div class="at-sub">OPENING · PRESS BACK TO RETURN TO JARVIS</div>
+    <div class="at-sub">OPENING IN APP TAB · JARVIS STAYS HERE</div>
     <div class="at-bar"><span></span></div>`;
   document.body.appendChild(veil);
   requestAnimationFrame(() => veil.classList.add('in'));
-  const link = document.createElement('a');       // invisible link behind card
-  link.href = url; link.rel = 'noopener'; link.style.display = 'none';
-  document.body.appendChild(link);
-  setTimeout(() => { window.location.href = url; }, 780);
+  setTimeout(() => {
+    const result = appWindow.open(url);
+    veil.classList.remove('in');
+    setTimeout(() => veil.remove(), 420);
+    openingApp = false;
+    if (result.ok) {
+      voice.speak(`Opening ${label} in a new tab, sir. Jarvis stays here.`);
+    } else {
+      // Honest failure, never silent: card + pulsing OPEN (real click works).
+      const i = APPS.findIndex(a => a.url === url);
+      if (i >= 0) { expandCard(i); $('btn-open-app').classList.add('attention'); }
+      voice.speak(`Sir, Chrome blocked the ${label} tab. Allow popups for ` +
+        `this site, then tap Open ${label}.`);
+      if (!popupGuidanceShown) primeAppWindow();
+    }
+  }, 560);
   return true;
 }
 function openCardAndApp(i) {
   focusCard(i);
-  openApp(APPS[i].name, APPS[i].url);              // smooth transition into app
+  openApp(APPS[i].name, APPS[i].url);              // new app tab, Jarvis stays
 }
 
 /* ---------- weather, presented from the avatar's hand ---------- */
@@ -557,7 +594,7 @@ let pinchDown = false, lastPinchAt = 0, dwellEl = null, dwellSince = 0,
     hoverCandidate = -1, hoverSince = 0, prevCursorPx = null, rotVel = { x: 0, y: 0 },
     zoomDistSmooth = null,
     lastSwipeAt = 0, prevPalmX = null, prevTwoHand = null, compressing = false,
-    fistSince = 0, fistArmedAt = 0, lastFistTriggerAt = 0, twoFistZooming = false,
+    fistSince = 0, fistArmedAt = 0, lastFistTriggerAt = 0, expandSuppressUntil = 0,
     openConfirmSince = 0, openHandSince = 0, pinchBtn = null, pinchBtnSince = 0,
     grabbingModel = false, grabT = 0, palmTrail = [];
 
@@ -575,6 +612,12 @@ const gestures = new GestureEngine($('camera'), $('landmarks'), {
       $('sys-gesture').textContent = expandMode ? 'EXPANDED (LATCHED)' : 'NO HAND';
       $('camera-caption').textContent = 'HAND TRACKING · NO HAND SEEN';
       prevPalmX = prevTwoHand = null; prevCursorPx = null; zoomDistSmooth = null;
+      // Hand removal NEVER shrinks: pass ends, size stays latched.
+      if (expandGesture.active) {
+        expandGesture.update({ now: performance.now(), scale: view.targetScale });
+        expandSuppressUntil = performance.now() + 1200;
+      }
+      document.body.classList.remove('expand-armed');
       hoverCandidate = -1;
       cardEls.forEach(el => { el.classList.remove('hover'); el.style.setProperty('--dwell', 0); });
       fistSince = 0; modeLock.mode = null;
@@ -589,22 +632,53 @@ const gestures = new GestureEngine($('camera'), $('landmarks'), {
     trail.forEach(d => d.el.hidden = false);
     compressing = false;   // fist = freeze, nothing moves (sir's rule)
     const now = performance.now();
+    /* SIR'S EXPAND GESTURE: both fists = ARM (ready state, no expansion);
+       then both hands OPEN (all ten fingers) and apart = expand,
+       ratcheting - size reached stays, next pass grows further. */
     const twoFists = hands.length > 1 && h.fist && hands[1].fist;
-    if (twoFists && modeLock.acquire('two-fist')) twoFistZooming = true;
-    if (!twoFists) modeLock.release('two-fist');
-    if (hands.length < 2 && !h.fist) twoFistZooming = false;
+    const bothOpen = hands.length > 1 &&
+      hands.every(x => x.openHand && x.allFingersOpen);
+    const palmDist = hands.length > 1
+      ? Math.hypot(hands[0].palm.x - hands[1].palm.x,
+                   hands[0].palm.y - hands[1].palm.y) : null;
+    if ((twoFists || expandGesture.active) && modeLock.acquire('expand')) {
+      const r = expandGesture.update({ twoFists, bothOpen, dist: palmDist,
+        scale: view.targetScale, now });
+      if (r.event === 'armed' || r.event === 'rearmed') {
+        fistArmedAt = 0; fistSince = 0;   // never an app-open arm
+        voice.speak('Ready to expand, sir. Open both hands and pull apart.');
+      }
+      if (expandGesture.state === 'expanding') {
+        view.targetScale = Math.max(view.targetScale, r.scale);
+        if (!expandMode && view.targetScale >= 1.55) enterExpand(true, false);
+      }
+      if (!expandGesture.active) {
+        modeLock.release('expand');
+        expandSuppressUntil = now + 1500;  // opening hands != open app/swipe
+      }
+    }
+    const expandActive = expandGesture.active;
+    document.body.classList.toggle('expand-armed',
+      expandGesture.state === 'armed');
+    if (expandMode) $('expand-hint').textContent =
+      expandGesture.state === 'armed'
+        ? 'READY TO EXPAND, SIR - OPEN BOTH HANDS (ALL TEN FINGERS) AND PULL APART - SIZE STAYS, REPEAT TO GROW MORE'
+        : expandGesture.state === 'expanding'
+        ? 'EXPANDING - PULL APART TO GROW - FISTS AGAIN TO RE-ARM, SIZE NEVER GOES BACK'
+        : 'EXPANDED - APPS INSIDE THE HOLOGRAM - PINCH A CARD TO OPEN IT - TWO FISTS TO EXPAND MORE - SWIPE / SAY BACK / ESC TO EXIT';
 
     /* Fist (freeze) → open hand: the PROPER APP opens directly (sir's
        rule) — no popup card first, proper app opens with smooth transition.
-       Suppressed during/after two-fist zoom so opening both hands after
-       zooming never launches an app by accident. */
+       Suppressed during/after an expand pass so opening both hands
+       never launches an app by accident. */
     if (h.openHand) { if (!openHandSince) openHandSince = now; }
     else openHandSince = 0;
-    if (h.fist && !twoFists && !twoFistZooming && modeLock.acquire('fist')) {
+    if (h.fist && !twoFists && !expandActive && modeLock.acquire('fist')) {
       if (!fistSince) fistSince = now;
       if (now - fistSince >= 450 && !fistArmedAt) fistArmedAt = now;
       openConfirmSince = 0;
-    } else if (!cleanMode && h.openHand && fistArmedAt && !twoFistZooming &&
+    } else if (!cleanMode && h.openHand && fistArmedAt && !expandActive &&
+               now > expandSuppressUntil &&
                now - fistArmedAt < 3000 && now - lastFistTriggerAt > 1500) {
       // Open hand must be HELD briefly — a passing open hand never fires.
       if (!openConfirmSince) openConfirmSince = now;
@@ -645,9 +719,11 @@ const gestures = new GestureEngine($('camera'), $('landmarks'), {
 
     const focusedName = APPS[focusedCard].name;
     const gestureLabel =
-      twoFists ? (expandMode
-          ? 'TWO FISTS · TOGETHER TO SHRINK BACK, APART TO EXPAND MORE'
-          : 'TWO FISTS · HANDS APART — EXPANDS, SCREEN CLEARS, CARDS GO INSIDE')
+      expandGesture.state === 'armed'
+        ? 'READY TO EXPAND, SIR — OPEN BOTH HANDS, ALL TEN FINGERS, THEN PULL APART'
+      : expandGesture.state === 'expanding'
+        ? `EXPANDING ${Math.round(view.targetScale * 100)}% — PULL APART TO GROW · FISTS AGAIN TO RE-ARM · SIZE STAYS`
+      : twoFists ? 'TWO FISTS · READY TO EXPAND'
       : h.fist && fistArmedAt ? (expandedCard === null
           ? `FIST — FROZEN. OPEN YOUR HAND TO OPEN ${focusedName.toUpperCase()}`
           : 'FIST — FROZEN. OPEN YOUR HAND TO CLOSE')
@@ -730,7 +806,8 @@ const gestures = new GestureEngine($('camera'), $('landmarks'), {
 
     /* Pinch grabs the central hologram itself: particles open/expand while
        held, pinch-drag rotates, release lets it settle back. */
-    grabbingModel = h.pinch && modeLock.mode === 'pinch-model' && expandedCard === null && !hover;
+    grabbingModel = (h.pinch && modeLock.mode === 'pinch-model' && expandedCard === null && !hover)
+      || expandGesture.state === 'expanding';
     cursorEl.classList.toggle('grabbing', grabbingModel);
 
     /* Open-hand swipe in the air switches hologram models (all six,
@@ -741,7 +818,7 @@ const gestures = new GestureEngine($('camera'), $('landmarks'), {
     palmTrail.push({ x: h.palm.x, y: h.palm.y, t: now, open: h.openHand });
     while (palmTrail.length && now - palmTrail[0].t > 380) palmTrail.shift();
     if (h.openHand && hands.length === 1 && modeLock.allows('swipe') &&
-        now - lastSwipeAt > 1600 &&
+        now > expandSuppressUntil && now - lastSwipeAt > 1600 &&
         openHandSince && now - openHandSince > 300) {
       const dir = swipeDirection(palmTrail, now);
       if (dir !== 0) {
@@ -754,27 +831,8 @@ const gestures = new GestureEngine($('camera'), $('landmarks'), {
     }
     prevPalmX = h.palm.x;
 
-    /* SIR'S RULE: two-fist expand zoom. Join both hands, make fists with
-       BOTH — the system locks on — then hands apart = model expands with
-       the distance, hands together = it shrinks. (Two-hand pinch also
-       still zooms.) Smoothed distance + deadzone: steady fists, steady size. */
-    if (hands.length > 1 && ((twoFists && modeLock.mode === 'two-fist') ||
-        (hands[0].pinch && hands[1].pinch && modeLock.acquire('two-pinch')))) {
-      const dRaw = Math.hypot(hands[0].palm.x - hands[1].palm.x,
-                              hands[0].palm.y - hands[1].palm.y);
-      zoomDistSmooth = zoomDistSmooth === null ? dRaw
-        : zoomDistSmooth + (dRaw - zoomDistSmooth) * 0.3;
-      if (prevTwoHand) {
-        const ratio = zoomDistSmooth / prevTwoHand;
-        if (Math.abs(ratio - 1) > 0.005)          // deadzone
-          view.targetScale = THREE.MathUtils.clamp(
-            view.targetScale * THREE.MathUtils.clamp(ratio, 0.93, 1.07), 0.45, 2.6);
-      }
-      prevTwoHand = zoomDistSmooth;
-      grabbingModel = true;
-      if (!expandMode && view.targetScale >= 1.55) enterExpand(true);
-      else if (expandMode && view.targetScale <= 1.28) exitExpand(true);
-    } else { prevTwoHand = null; zoomDistSmooth = null; modeLock.release('two-pinch'); }
+    /* Expand sizing is owned by ExpandGesture above (fists arm, open
+       hands apart ratchet). No other two-hand zoom: one tracking only. */
   },
   onError: () => {},
 });
@@ -814,6 +872,7 @@ function toggleExplode(announce = false) {
 function resetView(announce = false) {
   if (expandMode) exitExpand();
   view.rotY = 0; view.rotX = 0.08; view.targetScale = 1;
+  expandGesture.reset(1);
   cardPhys.forEach(c => { c.x = c.y = c.vx = c.vy = c.tx = c.ty = 0; c.held = false; });
   if (announce) voice.speak('View reset, sir.');
 }
@@ -853,6 +912,7 @@ addEventListener('pointerup', () => { dragging = false; });
 addEventListener('wheel', e => {
   view.targetScale = THREE.MathUtils.clamp(
     view.targetScale * (e.deltaY < 0 ? 1.08 : 0.93), 0.45, 2.6);
+  expandGesture.syncScale(view.targetScale);
   if (!expandMode && view.targetScale >= 1.55) enterExpand();
   else if (expandMode && view.targetScale <= 1.28) exitExpand();
 }, { passive: true });
@@ -878,12 +938,14 @@ function greetOnce() {
 }
 $('btn-initialize').addEventListener('click', async () => {
   clearBanners();
+  primeAppWindow();   // real click: prime the app tab before activation fades
   $('initialize').hidden = true;
   // Camera + mic permission first, riding this tap, then engines start.
   await Promise.allSettled([startGestures(), startVoice()]);
   greetOnce();
 });
 $('btn-mouse-only').addEventListener('click', () => {
+  primeAppWindow();
   $('initialize').hidden = true;
   greetOnce();
 });
@@ -899,6 +961,12 @@ if (startCard >= 0) focusCard(startCard);
 if (params.has('expanded')) expandCard(startCard >= 0 ? startCard : focusedCard);
 const forceSpeak = params.has('speak');       // audit: mouth-open frames
 if (params.has('expand')) enterExpand();   // audit: latched expanded globe, cards inside
+if (params.has('armed')) {                 // audit: expand ready state
+  enterExpand(); document.body.classList.add('expand-armed');
+  const chip = $('gesture-chip'); chip.hidden = false;
+  chip.textContent = 'READY TO EXPAND, SIR — OPEN BOTH HANDS, ALL TEN FINGERS, THEN PULL APART';
+  $('expand-hint').textContent = 'READY TO EXPAND, SIR - OPEN BOTH HANDS (ALL TEN FINGERS) AND PULL APART - SIZE STAYS, REPEAT TO GROW MORE';
+}
 if (params.has('dragdemo')) { const c = cardPhys[1]; c.x = 260; c.y = 120; c.vx = 500; c.vy = -260; focusCard(1); }     // audit: weather beside avatar
 if (params.has('settled') && current?.update) // audit: skip formation
   for (let i = 0; i < 220; i++)
