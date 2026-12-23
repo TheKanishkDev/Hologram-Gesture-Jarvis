@@ -51,7 +51,7 @@ function resize() {
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
 }
-addEventListener('resize', resize); resize();
+addEventListener('resize', () => { resize(); if (expandMode) layoutCards(); }); resize();
 
 /* ---------- model state ---------- */
 let current = null, currentIndex = 0, exploded = false, explodeT = 0;
@@ -66,6 +66,7 @@ MODELS.forEach((m, i) => {
 });
 /* ---------- floating app cards ---------- */
 let focusedCard = 1, expandedCard = null;   // Mail focused by default
+let expandMode = false;   // latched expanded-globe mode (sir's rule)
 const cardEls = APPS.map((app, i) => {
   const b = document.createElement('button');
   b.type = 'button'; b.className = 'app-card'; b.dataset.index = i;
@@ -82,7 +83,8 @@ const cardEls = APPS.map((app, i) => {
   b.addEventListener('focus', () => focusCard(i));
   b.addEventListener('click', e => {                        // mouse / Enter fallback
     if (cardPhys[i].moved) { cardPhys[i].moved = false; return; }
-    expandCard(i, true);
+    if (expandMode) openApp(APPS[i].name, APPS[i].url);   // inside globe: direct app
+    else expandCard(i, true);
   });
   b.addEventListener('pointerdown', e => {                  // mouse grab-carry too
     const c = cardPhys[i], r = b.getBoundingClientRect();
@@ -112,7 +114,25 @@ const cardEls = APPS.map((app, i) => {
    settles where dropped. Spring-follow while held = smooth, no jitter. */
 const cardPhys = APPS.map(() => ({ x:0, y:0, vx:0, vy:0, tx:0, ty:0,
   held:false, moved:false, grabDX:0, grabDY:0 }));
-const cardHome = i => ({ x: APPS[i].x / 100 * innerWidth, y: APPS[i].y / 100 * innerHeight });
+/* Expanded mode: cards live INSIDE the globe — 3x3 orbit grid around centre. */
+const expandPos = i => {
+  const m = Math.min(innerWidth, innerHeight);
+  return { x: innerWidth / 2 + (i % 3 - 1) * m * 0.255,
+           y: innerHeight * 0.47 + (Math.floor(i / 3) - 1) * m * 0.235 };
+};
+const cardHome = i => expandMode ? expandPos(i)
+  : { x: APPS[i].x / 100 * innerWidth, y: APPS[i].y / 100 * innerHeight };
+function layoutCards() {
+  cardEls.forEach((el, i) => {
+    const home = cardHome(i);
+    el.style.left = home.x / innerWidth * 100 + '%';
+    el.style.top = home.y / innerHeight * 100 + '%';
+    const c = cardPhys[i];
+    c.x = c.y = c.vx = c.vy = c.tx = c.ty = 0; c.held = false;
+    el.classList.remove('dragging');
+  });
+  dragCard = -1;
+}
 let dragCard = -1, dragStartAt = 0, dragMovedPx = 0;
 function stepCards(dt) {
   cardPhys.forEach((c, i) => {
@@ -194,6 +214,32 @@ function exitClean(announce = false) {
   $('clean-hint').hidden = true;
   if (announce) voice.speak('Everything is back, sir.');
 }
+/* EXPAND MODE (sir's rules): two-fist expand latches — model grows large,
+   everything else sweeps away, cards come INSIDE the globe, and it STAYS
+   expanded when the hand leaves. Only shrink gesture, swipe, voice
+   "back/close", or Esc exits and restores the HUD. */
+function enterExpand(announce = false) {
+  if (expandMode) return;
+  expandMode = true;
+  if (expandedCard !== null) closeCard();
+  if (weatherOpen) closeWeather();
+  exitClean();
+  document.body.classList.add('model-expanded');
+  $('expand-hint').hidden = false;
+  view.targetScale = Math.max(view.targetScale, 2.05);
+  layoutCards();
+  if (announce) voice.speak('Expanded, sir. Your apps are inside the hologram.');
+}
+function exitExpand(announce = false) {
+  if (!expandMode) return;
+  expandMode = false;
+  document.body.classList.remove('model-expanded');
+  $('expand-hint').hidden = true;
+  view.targetScale = 1;
+  layoutCards();
+  if (MODELS[currentIndex].id === 'human') enterClean();
+  if (announce) voice.speak('Back to normal, sir.');
+}
 function selectModel(i, announce = false) {
   const next = (i + MODELS.length) % MODELS.length;
   /* Leaving human: particles dissolve first (~0.9s), then the next
@@ -205,6 +251,7 @@ function selectModel(i, announce = false) {
     setTimeout(() => { dissolving = false; formTarget = 1; selectModel(next, announce); }, 920);
     return;
   }
+  if (expandMode) exitExpand();
   currentIndex = next;
   formTarget = 1;
   if (MODELS[currentIndex].id === 'human') enterClean(); else exitClean();
@@ -279,6 +326,7 @@ function closeWeather(announce = false) {
 $('weather-close').addEventListener('click', () => closeWeather());
 
 async function showWeather() {
+  if (expandMode) exitExpand();
   // The human presents it: switch to Human (clean stage) from anywhere.
   const humanIdx = MODELS.findIndex(m => m.id === 'human');
   if (currentIndex !== humanIdx) selectModel(humanIdx);
@@ -396,6 +444,9 @@ const voice = new VoiceEngine({
 
 function handleCommand(raw) {
   const cmd = raw.replace(/^jarvis[, ]*/, '');
+  if (expandMode && /^(back|close|shrink|normal|show cards|exit|band karo)/.test(cmd))
+    return exitExpand(true);
+  if (/expand|zoom in|make it big|bada karo/.test(cmd)) return enterExpand(true);
   if (/(close|hide|dismiss|remove|band karo).*(weather|mausam)/.test(cmd))
     return closeWeather(true);
   if (/weather|mausam/.test(cmd)) return showWeather();
@@ -488,8 +539,10 @@ const gestures = new GestureEngine($('camera'), $('landmarks'), {
       document.querySelectorAll('.trail-dot').forEach(d => d.hidden = true);
       const chip0 = $('gesture-chip');
       chip0.hidden = false;
-      chip0.textContent = 'SHOW YOUR HAND TO THE CAMERA, SIR';
-      $('sys-gesture').textContent = 'NO HAND';
+      chip0.textContent = expandMode
+        ? 'EXPANDED — STAYS EXPANDED, SIR. SWIPE OR SAY BACK TO EXIT'
+        : 'SHOW YOUR HAND TO THE CAMERA, SIR';
+      $('sys-gesture').textContent = expandMode ? 'EXPANDED (LATCHED)' : 'NO HAND';
       $('camera-caption').textContent = 'HAND TRACKING · NO HAND SEEN';
       prevPalmX = prevTwoHand = null; prevCursorPx = null; zoomDistSmooth = null;
       hoverCandidate = -1;
@@ -551,7 +604,9 @@ const gestures = new GestureEngine($('camera'), $('landmarks'), {
 
     const focusedName = APPS[focusedCard].name;
     const gestureLabel =
-      twoFists ? 'TWO FISTS · MOVE HANDS APART TO EXPAND, TOGETHER TO SHRINK'
+      twoFists ? (expandMode
+          ? 'TWO FISTS · TOGETHER TO SHRINK BACK, APART TO EXPAND MORE'
+          : 'TWO FISTS · HANDS APART — EXPANDS, SCREEN CLEARS, CARDS GO INSIDE')
       : h.fist && fistArmedAt ? (expandedCard === null
           ? `FIST — FROZEN. OPEN YOUR HAND TO OPEN ${focusedName.toUpperCase()}`
           : 'FIST — FROZEN. OPEN YOUR HAND TO CLOSE')
@@ -560,10 +615,11 @@ const gestures = new GestureEngine($('camera'), $('landmarks'), {
       : h.pinch ? `PINCH · HOLDING ${MODELS[currentIndex].name} — DRAG TO ROTATE, RELEASE TO SETTLE`
       : h.openHand ? (weatherOpen ? 'OPEN HAND · SWIPE TO DISMISS WEATHER'
           : expandedCard === null
-          ? (cleanMode ? 'OPEN HAND · SWIPE LEFT / RIGHT TO SWITCH HOLOGRAM'
+          ? (expandMode ? 'OPEN HAND · SWIPE TO EXIT EXPANDED MODE'
+             : cleanMode ? 'OPEN HAND · SWIPE LEFT / RIGHT TO SWITCH HOLOGRAM'
              : `OPEN HAND · SWIPE TO SWITCH HOLOGRAM · FIST THEN OPEN OPENS ${focusedName.toUpperCase()}`)
           : 'OPEN HAND · SWIPE OR FIST TO CLOSE CARD')
-      : hoverCard ? `POINT · ${APPS[+hoverCard.dataset.index].name.toUpperCase()} — FIST, THEN OPEN HAND, TO OPEN IT`
+      : hoverCard ? `POINT · ${APPS[+hoverCard.dataset.index].name.toUpperCase()} — ${expandMode ? 'PINCH OR FIST-OPEN TO OPEN THE APP DIRECTLY' : 'FIST, THEN OPEN HAND, TO OPEN IT'}`
       : 'POINT · MOVE YOUR FINGER OVER A CARD';
     $('sys-gesture').textContent = gestureLabel;
     chip.textContent = gestureLabel;
@@ -595,7 +651,9 @@ const gestures = new GestureEngine($('camera'), $('landmarks'), {
         c.tx = nx; c.ty = ny;
       } else {
         c.held = false; cardEls[dragCard].classList.remove('dragging');
-        if (now - dragStartAt < 320 && dragMovedPx < 14) expandCard(dragCard, true);
+        if (now - dragStartAt < 320 && dragMovedPx < 14)
+          expandMode ? openApp(APPS[dragCard].name, APPS[dragCard].url)
+                     : expandCard(dragCard, true);
         dragCard = -1; lastPinchAt = now;
       }
     }
@@ -637,7 +695,8 @@ const gestures = new GestureEngine($('camera'), $('landmarks'), {
       const dir = swipeDirection(palmTrail, now);
       if (dir !== 0) {
         lastSwipeAt = now; palmTrail = [];
-        if (weatherOpen) closeWeather(true);
+        if (expandMode) exitExpand(true);
+        else if (weatherOpen) closeWeather(true);
         else if (expandedCard !== null) closeCard(true);
         else selectModel(currentIndex + dir, true);
       }
@@ -661,6 +720,8 @@ const gestures = new GestureEngine($('camera'), $('landmarks'), {
       }
       prevTwoHand = zoomDistSmooth;
       grabbingModel = true;
+      if (!expandMode && view.targetScale >= 1.55) enterExpand(true);
+      else if (expandMode && view.targetScale <= 1.28) exitExpand(true);
     } else { prevTwoHand = null; zoomDistSmooth = null; }
   },
   onError: () => {},
@@ -699,6 +760,7 @@ function toggleExplode(announce = false) {
   if (announce) voice.speak(exploded ? 'Exploding the suit, sir.' : 'Assembling, sir.');
 }
 function resetView(announce = false) {
+  if (expandMode) exitExpand();
   view.rotY = 0; view.rotX = 0.08; view.targetScale = 1;
   cardPhys.forEach(c => { c.x = c.y = c.vx = c.vy = c.tx = c.ty = 0; c.held = false; });
   if (announce) voice.speak('View reset, sir.');
@@ -738,11 +800,14 @@ addEventListener('pointermove', e => {
 addEventListener('pointerup', () => { dragging = false; });
 addEventListener('wheel', e => {
   view.targetScale = THREE.MathUtils.clamp(
-    view.targetScale * (e.deltaY < 0 ? 1.08 : 0.93), 0.45, 2.2);
+    view.targetScale * (e.deltaY < 0 ? 1.08 : 0.93), 0.45, 2.6);
+  if (!expandMode && view.targetScale >= 1.55) enterExpand();
+  else if (expandMode && view.targetScale <= 1.28) exitExpand();
 }, { passive: true });
 addEventListener('keydown', e => {
   if (e.key === 'Escape')
-    weatherOpen ? closeWeather() : expandedCard !== null ? closeCard() : exitClean(true);
+    expandMode ? exitExpand(true)
+    : weatherOpen ? closeWeather() : expandedCard !== null ? closeCard() : exitClean(true);
   if (e.key === 'ArrowDown') { focusCard((focusedCard + 1) % APPS.length); cardEls[focusedCard].focus(); }
   if (e.key === 'ArrowUp') { focusCard((focusedCard + APPS.length - 1) % APPS.length); cardEls[focusedCard].focus(); }
   if (e.key === 'ArrowRight') selectModel(currentIndex + 1, true);
@@ -782,6 +847,7 @@ if (startCard >= 0) focusCard(startCard);
 if (params.has('expanded')) expandCard(startCard >= 0 ? startCard : focusedCard);
 const forceSpeak = params.has('speak');       // audit: mouth-open frames
 if (params.has('weather')) showWeather();
+if (params.has('expand')) enterExpand();   // audit: latched expanded globe, cards inside
 if (params.has('dragdemo')) { const c = cardPhys[1]; c.x = 260; c.y = 120; c.vx = 500; c.vy = -260; focusCard(1); }     // audit: weather beside avatar
 if (params.has('settled') && current?.update) // audit: skip formation
   for (let i = 0; i < 220; i++)
