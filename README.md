@@ -69,7 +69,7 @@ camera/mic work). Opening via `file://` will NOT get camera/mic.
   shrink, open-hand swipe, voice "back/close", or Esc exits to the HUD
 - MediaPipe Hands gestures: fingertip cursor, pinch focus/click, pinch
   the hologram itself to grab it (particles open while held, pinch-drag
-  rotates, release settles), two-fist apart/together zoom (two-hand pinch also zooms), dwell select,
+  rotates, release settles), two-fist apart/together zoom (two-hand pinch also zooms), pinch-hold button confirm (no dwell-click),
   fist-freeze→open-hand proper app launch, open-hand swipe left/right in the air to
   switch holograms (all six; card/weather open → swipe closes that
   instead; pointing/pinch never triggers), visible gesture chip
@@ -81,3 +81,15 @@ camera/mic work). Opening via `file://` will NOT get camera/mic.
 - Camera video never leaves the device
 
 Built for Kanishka Gupta.
+
+
+## Intention fixes (2026-12-23 night)
+- Opens on arc-reactor HUD + cards; human avatar NEVER auto-appears —
+  only "switch to human" or the HUMAN tab.
+- Pointing (index up, rest folded) is never a fist; fist needs the index
+  folded too. Cursor tracks the fingertip while pointing.
+- ONE tracking at a time: pinch-carry / pinch-model / fist / two-fist each
+  lock out every other gesture until released.
+- Voice: listen → analyze → act. Only complete utterances, intent must be
+  clear, ambiguous hearing asks sir yes/no first. Natural pace (rate 1.09,
+  pitch 1.0), most human voice preferred, short crisp replies.
