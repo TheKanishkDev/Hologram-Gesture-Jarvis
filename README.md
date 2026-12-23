@@ -24,8 +24,10 @@ camera/mic work). Opening via `file://` will NOT get camera/mic.
   full screen in the HUD (real app opens in a new tab — apps cannot be
   embedded); fist again, swipe, Esc or click closes
 - Holograms: Arc Reactor, Earth Globe, Iron Suit (exploded view),
-  Quorum Cluster, Turbine Engine — every model switchable by voice
-  ("show the globe", "iron suit", "quorum cluster", "turbine", "arc reactor")
+  Quorum Cluster, Turbine Engine, Human Avatar (particle human that
+  breathes and pulses while Jarvis speaks) — every model switchable by
+  voice ("show the globe", "iron suit", "quorum cluster", "turbine",
+  "arc reactor", "Jarvis, switch to human")
 - MediaPipe Hands gestures: fingertip cursor, pinch focus/click, pinch
   the hologram itself to grab it (particles open while held, pinch-drag
   rotates, release settles), two-hand pinch zoom, dwell select,
