@@ -64,17 +64,17 @@ camera/mic work). Opening via `file://` will NOT get camera/mic.
   SoulSync/Quorum/Google, follow-ups; commands always take priority.
   Replies are short, spoken in the closest calm British male voice,
   address sir, and show in the transcript while the mouth moves
-- Expand gesture (ratchet): both fists shown = ARM only ("ready to
-  expand", nothing grows); then both hands open (all ten fingers) and
-  pulled apart expands the hologram following hand distance. The size
-  reached STAYS — fists again + open + apart expands further from there,
-  never snapping back between passes or on hand removal. Past the
-  threshold the HUD sweeps away (clean screen) and app cards move INSIDE
-  the hologram (3x3 orbit), pinch / fist-open opens the proper app
-  directly. Only voice "shrink/back", open-hand swipe, or Esc exits
+- Expand / shrink gesture: bring BOTH hands and move them apart to
+  expand following hand distance; move them together to shrink. No fist
+  or finger pose needed. The size reached STAYS when hands stop or
+  leave — both hands apart again expands further from there
+  (cumulative), together shrinks from there. Past the threshold the HUD
+  sweeps away (clean screen) and app cards move INSIDE the hologram
+  (3x3 orbit), pinch opens the proper app directly. Shrinking below the
+  threshold, voice "shrink/back", open-hand swipe, or Esc exits
 - MediaPipe Hands gestures: fingertip cursor, pinch focus/click, pinch
   the hologram itself to grab it (particles open while held, pinch-drag
-  rotates, release settles), expand ratchet (fists arm, open hands apart grow, size latched), pinch-hold button confirm (no dwell-click),
+  rotates, release settles), two-hand expand/shrink (apart grows, together shrinks, size held between passes), pinch-hold button confirm (no dwell-click),
   fist-freeze→open-hand proper app launch, open-hand swipe left/right in the air to
   switch holograms (all six; card/weather open → swipe closes that
   instead; pointing/pinch never triggers), visible gesture chip
@@ -98,6 +98,6 @@ Built for Kanishka Gupta.
 - Voice: listen → analyze → act. Only complete utterances, intent must be
   clear, ambiguous hearing asks sir yes/no first. Natural pace (rate 1.09,
   pitch 1.0), most human voice preferred, short crisp replies.
-- Expand gesture replaced (2026-12-23 late): fists alone only arm;
-  open both hands (ten fingers) + apart expands; ratchet keeps size
-  between passes, second pass grows further. No two-hand pinch zoom.
+- Expand gesture simplified (2026-12-23 late): no fist arming, no finger
+  pose — both hands apart expands, together shrinks, cumulative across
+  passes, size held on hand removal. No two-hand pinch zoom.
