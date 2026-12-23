@@ -17,13 +17,23 @@ camera/mic work). Opening via `file://` will NOT get camera/mic.
 
 ## Features
 
-- Clean cinematic Stark HUD, clock/date, SYSTEMS panel, launcher ring
+- Clean cinematic Stark HUD, clock/date, SYSTEMS panel
+- NEXUS-style floating app cards around the hologram: Chrome, Mail,
+  YouTube, WhatsApp, SoulSync, Quorum, GitHub, LinkedIn, Spotify.
+  Hover/pinch/dwell focuses a card; fist close then open hand expands it
+  full screen in the HUD (real app opens in a new tab — apps cannot be
+  embedded); fist again, swipe, Esc or click closes
 - Holograms: Arc Reactor, Earth Globe, Iron Suit (exploded view),
-  Quorum Cluster, Turbine Engine
-- MediaPipe Hands gestures: fingertip cursor, pinch click, pinch-drag
-  rotate, dwell select, fist compress, two-hand zoom, swipe to switch
+  Quorum Cluster, Turbine Engine — every model switchable by voice
+  ("show the globe", "iron suit", "quorum cluster", "turbine", "arc reactor")
+- MediaPipe Hands gestures: fingertip cursor, pinch focus/click, pinch
+  the hologram itself to grab it (particles open while held, pinch-drag
+  rotates, release settles), two-hand pinch zoom, dwell select,
+  fist→open-hand card expand, swipe to switch, visible gesture chip
 - Voice commands (webkitSpeechRecognition, continuous + auto-restart,
-  LISTENING chip, live transcript) and spoken replies
+  LISTENING chip, live transcript): "open mail/Chrome/YouTube…",
+  "close", "open app", model switching, time/date, explode, fullscreen;
+  spoken replies in the closest calm British voice
 - Mouse/keyboard fallback, adaptive quality for smooth 60fps feel
 - Camera video never leaves the device
 

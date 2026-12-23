@@ -41,11 +41,25 @@
     <div><dt>Voice replies</dt><dd id="sys-replies">ON</dd></div>
     <div><dt>Mic pulse</dt><dd id="sys-mic">OFF</dd></div>
   </dl>
-  <div id="launcher">
-    <h3>LAUNCHER</h3>
-    <div id="launcher-grid"></div>
-  </div>
 </aside>
+
+<!-- Floating app cards around the hologram (NEXUS-style command ring) -->
+<div id="card-ring" aria-label="App cards"></div>
+<div id="gesture-chip" hidden>POINT</div>
+
+<section id="card-expanded" hidden aria-label="Expanded app card">
+  <div id="expanded-inner">
+    <div id="expanded-icon">✉</div>
+    <h2 id="expanded-name">MAIL</h2>
+    <p id="expanded-status">Gmail · inbox</p>
+    <p id="expanded-desc"></p>
+    <p id="expanded-note">Apps cannot run inside this HUD, sir — the real app opens in a new Chrome tab.</p>
+    <div id="expanded-actions">
+      <button id="btn-open-app" type="button">OPEN APP ↗</button>
+      <button id="btn-close-card" type="button" class="ghost">CLOSE · ESC / FIST</button>
+    </div>
+  </div>
+</section>
 
 <aside class="panel side" id="model-info">
   <h2>HOLOGRAM</h2>
@@ -96,14 +110,17 @@
 <dialog id="help">
   <h2>Gesture &amp; voice guide</h2>
   <ul>
-    <li><strong>Point</strong> — fingertip moves the cursor.</li>
-    <li><strong>Pinch</strong> — click. Pinch and drag — rotate the hologram.</li>
-    <li><strong>Hold still</strong> over a button — dwell select.</li>
-    <li><strong>Fist</strong> — compress the hologram.</li>
+    <li><strong>Point</strong> — fingertip moves the cursor; hover a card to focus it.</li>
+    <li><strong>Pinch</strong> — focus a card / click. Pinch the hologram itself to
+        grab it: particles open up while held, pinch-drag rotates, release to settle.
+        Two-hand pinch apart / together — zoom.</li>
+    <li><strong>Hold still</strong> over a card or button — dwell select.</li>
+    <li><strong>Fist, then open your hand</strong> — expand the focused card full
+        screen. Fist again, swipe, or Esc — close it.</li>
     <li><strong>Two hands apart / together</strong> — zoom.</li>
     <li><strong>Swipe</strong> left or right — switch hologram.</li>
-    <li><strong>Voice</strong> — “Jarvis, show the iron suit”, “open YouTube”,
-        “what time is it”, “explode”, “fullscreen”.</li>
+    <li><strong>Voice</strong> — “Jarvis, open mail”, “open Chrome”, “close”,
+        “show the iron suit”, “what time is it”, “explode”, “fullscreen”.</li>
   </ul>
   <button id="btn-help-close" type="button">CLOSE</button>
 </dialog>
