@@ -19,7 +19,8 @@ export class GestureEngine {
         { name: 'LibraryError' });
     // Permission first, so Chrome's prompt appears immediately on the tap.
     this.stream = await navigator.mediaDevices.getUserMedia({
-      video: { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: 'user' },
+      // Higher capture resolution = finer landmarks = steadier fingertip.
+      video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: 'user' },
       audio: false,
     });
     this.video.srcObject = this.stream;
@@ -29,8 +30,10 @@ export class GestureEngine {
       locateFile: f => `https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/${f}`,
     });
     this.hands.setOptions({
-      maxNumHands: 2, modelComplexity: 0,          // lite model: smooth on laptop GPUs
-      minDetectionConfidence: 0.6, minTrackingConfidence: 0.5,
+      // Full model (complexity 1): noticeably steadier landmarks than lite;
+      // sir's RTX 3050 handles it easily at the 30fps inference throttle.
+      maxNumHands: 2, modelComplexity: 1,
+      minDetectionConfidence: 0.65, minTrackingConfidence: 0.6,
     });
     this.hands.onResults(r => this.onResults(r));
     this.running = true;
@@ -129,7 +132,9 @@ export function permissionMessage(err, kind) {
    persist briefly before switching, so PINCH/FIST/OPEN never flicker and
    single-frame misclassifications are ignored. */
 export class OneEuro {
-  constructor(minCutoff = 0.7, beta = 12, dCutoff = 1.0) {
+  // Heavier still-hand smoothing than before (sir: cursor must NOT shake
+  // when the finger is held still), beta keeps fast moves responsive.
+  constructor(minCutoff = 0.32, beta = 9, dCutoff = 0.8) {
     this.minCutoff = minCutoff; this.beta = beta; this.dCutoff = dCutoff;
     this.x = null; this.dx = 0; this.t = null;
   }
@@ -149,16 +154,34 @@ export class OneEuro {
   reset() { this.x = null; this.dx = 0; this.t = null; }
 }
 
-class PointFilter {
-  constructor() { this.fx = new OneEuro(); this.fy = new OneEuro(); this.out = null; }
+/* Point pipeline: 3-frame median (kills single-frame landmark spikes) →
+   outlier rejection (a huge one-frame jump is ignored unless it persists,
+   i.e. the hand really teleported) → One Euro → deadzone. Together the
+   cursor is rock-still under a still finger and glides under a moving one. */
+export class PointFilter {
+  constructor() {
+    this.fx = new OneEuro(); this.fy = new OneEuro(); this.out = null;
+    this.hist = []; this.lastRaw = null; this.outlierStreak = 0;
+  }
   update(p, t) {
-    const x = this.fx.filter(p.x, t), y = this.fy.filter(p.y, t);
-    // Deadzone: sub-3px residual movement is jitter, hold perfectly still.
-    if (!this.out || Math.hypot(x - this.out.x, y - this.out.y) > 0.0016)
+    if (this.lastRaw && Math.hypot(p.x - this.lastRaw.x, p.y - this.lastRaw.y) > 0.16) {
+      if (++this.outlierStreak < 3) return this.out || p;   // spike: ignore
+      this.hist = []; this.fx.reset(); this.fy.reset();     // real jump: re-acquire
+    } else this.outlierStreak = 0;
+    this.lastRaw = p;
+    this.hist.push(p); if (this.hist.length > 3) this.hist.shift();
+    const med = k => [...this.hist.map(q => q[k])].sort((a, b) => a - b)
+      [Math.floor(this.hist.length / 2)];
+    const x = this.fx.filter(med('x'), t), y = this.fy.filter(med('y'), t);
+    // Deadzone: residual micro-movement is jitter — hold perfectly still.
+    if (!this.out || Math.hypot(x - this.out.x, y - this.out.y) > 0.0028)
       this.out = { x, y };
     return this.out;
   }
-  reset() { this.fx.reset(); this.fy.reset(); this.out = null; }
+  reset() {
+    this.fx.reset(); this.fy.reset(); this.out = null;
+    this.hist = []; this.lastRaw = null; this.outlierStreak = 0;
+  }
 }
 
 /* Map the comfortable centre of the camera view to the full screen, so sir
@@ -181,17 +204,10 @@ export function swipeDirection(trail, now) {
   return 0;
 }
 
-export class HandStabilizer {
-  constructor() {
-    this.cursorF = new PointFilter();
-    this.palmF = new PointFilter();
-    this.palm2F = new PointFilter();
-    this.state = 'point';              // point | pinch | fist | openHand
-    this.candidate = null; this.candidateSince = 0;
-    this.lastSeen = 0;
-  }
-  /* Desired state with hysteresis: entering a gesture needs a stricter
-     signal than staying in it, so borderline poses cannot flicker. */
+/* One hand's gesture state machine (hysteresis + hold times). Used for
+   both hands so "both fists" is detected as reliably as one fist. */
+class GestureState {
+  constructor() { this.state = 'point'; this.candidate = null; this.since = 0; }
   desired(h) {
     const pinchIn = h.pinchDist < 0.042, pinchOut = h.pinchDist > 0.072;
     if (this.state === 'pinch' && !pinchOut) return 'pinch';
@@ -202,31 +218,63 @@ export class HandStabilizer {
     if (h.extended >= 3 && h.curled === 0) return 'openHand';
     return 'point';
   }
-  update(hands, now = performance.now()) {
-    if (!hands.length) {
-      if (now - this.lastSeen > 350) {   // hand really gone: reset cleanly
-        this.cursorF.reset(); this.palmF.reset(); this.palm2F.reset();
-        this.state = 'point'; this.candidate = null;
-      }
-      return hands;
-    }
-    this.lastSeen = now;
-    const t = now / 1000, h = hands[0];
-    h.cursor = mapCursor(this.cursorF.update(h.cursor, t));
-    h.palm = this.palmF.update(h.palm, t);
-
+  update(h, now) {
     const want = this.desired(h);
     if (want === this.state) this.candidate = null;
-    else if (want !== this.candidate) { this.candidate = want; this.candidateSince = now; }
-    else if (now - this.candidateSince >= (HOLD_MS[want] ?? 80)) {
+    else if (want !== this.candidate) { this.candidate = want; this.since = now; }
+    else if (now - this.since >= (HOLD_MS[want] ?? 80)) {
       this.state = want; this.candidate = null;
     }
     h.pinch = this.state === 'pinch';
     h.fist = this.state === 'fist';
     h.openHand = this.state === 'openHand';
     h.gesture = this.state;
+    h.fistForming = want === 'fist';   // curling into a fist right now
+    return this.state;
+  }
+  reset() { this.state = 'point'; this.candidate = null; }
+}
 
-    if (hands[1]) hands[1].palm = this.palm2F.update(hands[1].palm, t);
+export class HandStabilizer {
+  constructor() {
+    this.cursorF = new PointFilter();
+    this.palmF = new PointFilter();
+    this.palm2F = new PointFilter();
+    this.g1 = new GestureState();
+    this.g2 = new GestureState();
+    this.frozenCursor = null;
+    this.lastSeen = 0;
+  }
+  update(hands, now = performance.now()) {
+    if (!hands.length) {
+      if (now - this.lastSeen > 350) {   // hand really gone: reset cleanly
+        this.cursorF.reset(); this.palmF.reset(); this.palm2F.reset();
+        this.g1.reset(); this.g2.reset(); this.frozenCursor = null;
+      }
+      return hands;
+    }
+    this.lastSeen = now;
+    const t = now / 1000, h = hands[0];
+    this.g1.update(h, now);
+    /* SIR'S RULE: closing the finger into a fist = FREEZE. From the first
+       frame the fist starts forming, cursor and focus stop dead where
+       they were — the curling fingertip must not drag anything. */
+    if (h.fist || h.fistForming) {
+      if (!this.frozenCursor && this.cursorF.out)
+        this.frozenCursor = mapCursor(this.cursorF.out);
+      h.cursor = this.frozenCursor || mapCursor(h.cursor);
+      h.frozen = true;
+    } else {
+      this.frozenCursor = null;
+      h.cursor = mapCursor(this.cursorF.update(h.cursor, t));
+      h.frozen = false;
+    }
+    h.palm = this.palmF.update(h.palm, t);
+
+    if (hands[1]) {
+      this.g2.update(hands[1], now);
+      hands[1].palm = this.palm2F.update(hands[1].palm, t);
+    } else this.g2.reset();
     return hands;
   }
 }
