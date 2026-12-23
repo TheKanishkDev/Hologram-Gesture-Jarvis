@@ -72,6 +72,27 @@
   </div>
 </aside>
 
+
+<aside class="panel" id="gesture-guide" aria-label="Gesture guide">
+  <div id="guide-head"><h2>GESTURE GUIDE</h2>
+    <button id="guide-toggle" type="button" aria-label="Collapse guide">—</button></div>
+  <ul id="guide-rows">
+    <li><span class="g-icon">☝</span><div><strong>POINT</strong>
+      <p>Index finger up — cursor follows. Hover a card to focus.</p></div></li>
+    <li><span class="g-icon">◉</span><div><strong>PINCH</strong>
+      <p>Thumb + index together — grab hologram, drag rotates.</p></div></li>
+    <li><span class="g-icon">⇔</span><div><strong>2-HAND PINCH</strong>
+      <p>Both hands pinch — apart / together zooms.</p></div></li>
+    <li><span class="g-icon">✋</span><div><strong>FIST → OPEN HAND</strong>
+      <p>Fist, then open hand — card opens full screen.</p></div></li>
+    <li><span class="g-icon">↔</span><div><strong>FIST / SWIPE</strong>
+      <p>Closes card. Swipe switches hologram.</p></div></li>
+    <li><span class="g-icon">🎙</span><div><strong>VOICE</strong>
+      <p>“Jarvis, switch to human” · “open mail” · “close”</p></div></li>
+  </ul>
+  <p id="guide-tip">Tip: hand ~1 arm away, palm facing camera, good light on your hand.</p>
+</aside>
+
 <div id="banners"></div>
 
 <section id="initialize" class="panel">
@@ -92,7 +113,7 @@
 <figure id="camera-box" hidden>
   <video id="camera" autoplay playsinline muted></video>
   <canvas id="landmarks"></canvas>
-  <figcaption id="camera-caption">HAND TRACKING</figcaption>
+  <figcaption id="camera-caption">HAND TRACKING · CLICK TO SHRINK</figcaption>
 </figure>
 
 <nav id="dock">
