@@ -123,7 +123,8 @@ button.ghost{background:transparent;border-color:rgba(143,184,201,.4);color:var(
   transform:translate(-50%,-50%) translate(var(--dx,0px),var(--dy,0px))
     translate(calc(var(--px,0)*var(--depth,1)*10px),calc(var(--py,0)*var(--depth,1)*7px))
     rotateY(var(--tilt-y,0deg)) rotateX(var(--tilt-x,0deg));
-  transition:transform .35s cubic-bezier(.2,.9,.25,1.2),border-color .2s,box-shadow .25s,left .9s cubic-bezier(.16,1,.3,1),top .9s cubic-bezier(.16,1,.3,1);
+  transition:border-color .2s,box-shadow .25s,left .9s cubic-bezier(.16,1,.3,1),top .9s cubic-bezier(.16,1,.3,1);
+  will-change:transform;
   box-shadow:0 10px 34px rgba(0,0,0,.45),0 0 18px color-mix(in srgb,var(--accent) 22%,transparent) inset}
 .app-card:hover,.app-card.hover{border-color:var(--accent);
   box-shadow:0 14px 40px rgba(0,0,0,.5),0 0 26px color-mix(in srgb,var(--accent) 45%,transparent)}
@@ -356,3 +357,10 @@ body.expand-tracking #gesture-chip{opacity:1 !important;pointer-events:none;
 body.expand-tracking #expand-hint{color:var(--gold)}
 @keyframes tracking-pulse{from{box-shadow:0 0 14px rgba(255,209,102,.3)}
   to{box-shadow:0 0 42px rgba(255,209,102,.85)}}
+
+/* perf-low (adaptive quality bottom tiers): decorative animation off,
+   everything functional stays. Set by main.js when FPS needs it. */
+body.perf-low .app-card .card-inner{animation:none}
+body.perf-low .trail-dot{display:none}
+body.perf-low #listening-chip{animation:none}
+body.perf-low .app-card{box-shadow:0 6px 18px rgba(0,0,0,.45)}
