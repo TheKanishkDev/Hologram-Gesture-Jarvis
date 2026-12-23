@@ -41,14 +41,32 @@ camera/mic work). Opening via `file://` will NOT get camera/mic.
   clean with only the avatar (larger, facing you), listening line and a
   small hint; say "show cards" / "back", switch model, "open mail", or
   press Esc to bring the full HUD back
+- Human formation: on "switch to human" everything sweeps away and the
+  avatar FORMS from scattered swirling particles converging into the
+  human silhouette (~1.8s), then settles stable; leaving human dissolves
+  back into particles. Particle mouth visibly opens/closes in sync while
+  Jarvis speaks; idle is a calm closed line
+- Weather from his hand: say "show me the weather" (clean or normal
+  mode) — the avatar raises its arm and a glass weather card sweeps in
+  from his hand with live Open-Meteo data (browser location if granted,
+  else New Delhi clearly labelled), spoken summary; "close weather",
+  swipe or Esc dismisses it back toward the hand
+- General conversation: anything that is not a command gets a real
+  Jarvis reply (free Pollinations text API, no key, 7s timeout; rich
+  local fallback brain if unavailable) — greetings, jokes, motivation,
+  SoulSync/Quorum/Google, follow-ups; commands always take priority.
+  Replies are short, spoken in the closest calm British male voice,
+  address sir, and show in the transcript while the mouth moves
 - MediaPipe Hands gestures: fingertip cursor, pinch focus/click, pinch
   the hologram itself to grab it (particles open while held, pinch-drag
   rotates, release settles), two-hand pinch zoom, dwell select,
-  fist→open-hand card expand, swipe to switch, visible gesture chip
+  fist→open-hand card expand, open-hand swipe left/right in the air to
+  switch holograms (all six; card/weather open → swipe closes that
+  instead; pointing/pinch never triggers), visible gesture chip
 - Voice commands (webkitSpeechRecognition, continuous + auto-restart,
   LISTENING chip, live transcript): "open mail/Chrome/YouTube…",
-  "close", "open app", model switching, time/date, explode, fullscreen;
-  spoken replies in the closest calm British voice
+  "close", "open app", model switching, "show me the weather",
+  "show cards", time/date, explode, fullscreen
 - Mouse/keyboard fallback, adaptive quality for smooth 60fps feel
 - Camera video never leaves the device
 

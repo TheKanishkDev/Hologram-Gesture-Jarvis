@@ -85,10 +85,10 @@
       <p>Both hands pinch — apart / together zooms.</p></div></li>
     <li><span class="g-icon">✋</span><div><strong>FIST → OPEN HAND</strong>
       <p>Fist, then open hand — card opens full screen.</p></div></li>
-    <li><span class="g-icon">↔</span><div><strong>FIST / SWIPE</strong>
-      <p>Closes card. Swipe switches hologram.</p></div></li>
+    <li><span class="g-icon">↔</span><div><strong>OPEN-HAND SWIPE</strong>
+      <p>Open hand, swipe left / right in the air — next / previous hologram. If a card is open, swipe closes it instead.</p></div></li>
     <li><span class="g-icon">🎙</span><div><strong>VOICE</strong>
-      <p>“Jarvis, switch to human” · “open mail” · “close”</p></div></li>
+      <p>“Jarvis, switch to human” · “show me the weather” · “open mail” · “show cards” · “close” — or just talk to him.</p></div></li>
   </ul>
   <p id="guide-tip">Tip: hand ~1 arm away, palm facing camera, good light on your hand.</p>
 </aside>
@@ -105,7 +105,24 @@
   <button id="btn-mouse-only" type="button" class="ghost">CONTINUE WITH MOUSE ONLY</button>
 </section>
 
-<div id="clean-hint" hidden>Say “show cards” to bring everything back · Esc</div>
+<section id="weather-card" hidden aria-label="Weather">
+  <div id="weather-head"><span id="weather-city">WEATHER</span>
+    <button id="weather-close" type="button" aria-label="Close weather">✕</button></div>
+  <div id="weather-main">
+    <div id="weather-icon">◐</div>
+    <div><div id="weather-temp">--°</div><div id="weather-cond">Loading…</div></div>
+  </div>
+  <div id="weather-grid">
+    <div><strong id="weather-feels">--°</strong><span>FEELS LIKE</span></div>
+    <div><strong id="weather-hilo">--° / --°</strong><span>HIGH / LOW</span></div>
+    <div><strong id="weather-humidity">--%</strong><span>HUMIDITY</span></div>
+    <div><strong id="weather-wind">--</strong><span>WIND KM/H</span></div>
+  </div>
+  <div id="weather-hourly"></div>
+  <p id="weather-note">Live · Open-Meteo</p>
+</section>
+
+<div id="clean-hint" hidden>Say “show me the weather” · “show cards” to bring everything back · Esc</div>
 
 <div id="voice-bar" hidden>
   <span id="listening-chip">● LISTENING</span>
@@ -141,9 +158,13 @@
     <li><strong>Fist, then open your hand</strong> — expand the focused card full
         screen. Fist again, swipe, or Esc — close it.</li>
     <li><strong>Two hands apart / together</strong> — zoom.</li>
-    <li><strong>Swipe</strong> left or right — switch hologram.</li>
+    <li><strong>Open-hand swipe</strong> left or right in the air — next / previous
+        hologram (all six, including Human; swiping into Human goes clean,
+        swiping away brings the HUD back). If a card is expanded, swipe closes
+        the card instead. Pointing or pinch never triggers a swipe.</li>
     <li><strong>Voice</strong> — “Jarvis, open mail”, “open Chrome”, “close”,
-        “Jarvis, switch to human”, “show the iron suit”, “show the globe”,
+        “Jarvis, switch to human”, “show me the weather”, “close weather”,
+        “show cards”, “show the iron suit”, “show the globe”,
         “what time is it”, “explode”, “fullscreen”.</li>
   </ul>
   <button id="btn-help-close" type="button">CLOSE</button>
