@@ -179,117 +179,168 @@ function turbine() {
   return { group: g, spin, explode: null };
 }
 
-/* Particle human avatar — "Jarvis, switch to human" (reference video).
-   Head / shoulders / torso / arms sampled as glowing particles in blended
-   teal-gold-violet mesh colours. Breathes at idle; chest core, voice rings
-   and particle shimmer pulse while Jarvis speaks. */
+/* Premium particle human — sculpted bust like the reference video.
+   Seeded sampling on anatomical profiles: tapered jaw, cheekbones, brow,
+   nose, trapezius slope, deltoids, pectoral shelf, tapered waist, arms
+   with hands/fingers. Dense fine particles + faint inner volume + gold
+   rim light. Mouth moves while speaking; right arm presents weather. */
 function humanAvatar() {
   const g = new THREE.Group(), spin = [];
+  let seed = 1234567;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   const pos = [], col = [];
-  const cTeal = new THREE.Color(TEAL), cCyan = new THREE.Color(CYAN),
-        cGold = new THREE.Color(GOLD), cViolet = new THREE.Color(VIOLET),
+  const cDeep = new THREE.Color(0x0e7ea8), cCyan = new THREE.Color(CYAN),
+        cTeal = new THREE.Color(TEAL), cGold = new THREE.Color(GOLD),
+        cViolet = new THREE.Color(VIOLET), cWhite = new THREE.Color(0xeafcff),
         tmp = new THREE.Color();
-  let sink = null;   // when set, particles go to the presenting arm instead
-  const push = (x, y, z) => {
-    if (sink) { sink.pos.push(x - 0.80, y - 0.94, z); }  // relative to shoulder pivot
-    else pos.push(x, y, z);
-    // blended mesh colour: teal/cyan body, gold heart of the chest,
-    // violet at the edges and crown — never plain blue.
-    const edge = Math.min(1, Math.abs(x) / 1.15);
-    tmp.copy(cTeal).lerp(cCyan, Math.max(0, Math.min(1, (y + 1.2) / 3)));
-    tmp.lerp(cViolet, Math.min(1, edge * 0.72 + (y > 1.78 ? 0.5 : 0)));
-    const heart = Math.exp(-((x * x) / 0.10 + ((y - 0.55) ** 2) / 0.22 + (z * z) / 0.10));
-    tmp.lerp(cGold, Math.min(0.9, heart));
-    const b = 0.62 + Math.random() * 0.38;
+  let sink = null;
+  const push = (x, y, z, tone = 0) => {
+    if (sink) sink.pos.push(x - 1.02, y - 0.72, z); else pos.push(x, y, z);
+    const rim = Math.min(1, Math.abs(x) / 1.05);
+    const front = Math.min(1, Math.max(0, (z + 0.25) / 0.7));
+    tmp.copy(cDeep).lerp(cTeal, 0.35 + front * 0.45);
+    tmp.lerp(cCyan, Math.max(0, (y - 0.4) / 2.2) * 0.45);
+    tmp.lerp(cViolet, rim * rim * 0.55);
+    if (tone === 1) tmp.lerp(cGold, 0.75);            // gold accents
+    if (tone === 2) tmp.lerp(cWhite, 0.28);           // bright face highlights
+    const b = (0.5 + front * 0.55) * (0.82 + rnd() * 0.36) * (Math.abs(x) > 0.95 ? 0.42 : 1);
     (sink ? sink.col : col).push(tmp.r * b, tmp.g * b, tmp.b * b);
   };
-  const jitter = s => (Math.random() - 0.5) * s;
-
-  // head — ellipsoid surface, denser toward the face
-  for (let i = 0; i < 1700; i++) {
-    const th = Math.random() * Math.PI * 2;
-    const ph = Math.acos(2 * Math.random() - 1);
-    const r = 0.94 + Math.random() * 0.08;
-    push(0.33 * r * Math.sin(ph) * Math.cos(th) + jitter(0.012),
-         1.56 + 0.42 * r * Math.cos(ph),
-         0.35 * r * Math.sin(ph) * Math.sin(th) + jitter(0.012));
-  }
-  // neck
-  for (let i = 0; i < 260; i++) {
-    const a = Math.random() * Math.PI * 2, y = 1.02 + Math.random() * 0.24;
-    push(Math.cos(a) * 0.14, y, Math.sin(a) * 0.14);
-  }
-  // torso — tapered elliptical cross-sections, shoulders to dissolving waist
-  const profile = [[1.04, 0.86], [0.78, 0.82], [0.38, 0.72], [0.0, 0.60],
-                   [-0.45, 0.54], [-0.85, 0.62], [-1.2, 0.57], [-1.42, 0.44]];
-  const halfW = y => {
-    for (let i = 0; i < profile.length - 1; i++) {
-      const [y1, w1] = profile[i], [y2, w2] = profile[i + 1];
+  const jit = s => (rnd() - 0.5) * s;
+  const prof = (pts, y) => {
+    for (let i = 0; i < pts.length - 1; i++) {
+      const [y1, w1] = pts[i], [y2, w2] = pts[i + 1];
       if (y <= y1 && y >= y2) return w1 + (w2 - w1) * ((y1 - y) / (y1 - y2));
     }
-    return 0.44;
+    return pts[pts.length - 1][1];
   };
-  for (let i = 0; i < 3800; i++) {
-    const y = 1.04 - Math.pow(Math.random(), 0.9) * 2.46;
-    const a = Math.random() * Math.PI * 2, w = halfW(y);
-    const r = 0.90 + Math.random() * 0.12;
-    push(Math.cos(a) * w * r + jitter(0.015), y + jitter(0.015),
-         Math.sin(a) * w * 0.52 * r + jitter(0.015));
+
+  /* HEAD — profile-sculpted: crown, temple, cheekbone, jaw, chin */
+  const headW = [[2.02,0.02],[1.94,0.24],[1.82,0.335],[1.66,0.365],[1.52,0.355],
+                 [1.40,0.315],[1.28,0.255],[1.18,0.185],[1.10,0.09],[1.06,0.02]];
+  for (let i = 0; i < 5200; i++) {
+    const y = 1.06 + Math.pow(rnd(), 0.92) * 0.96;
+    const w = prof(headW, y);
+    const a = rnd() * Math.PI * 2;
+    const frontBias = Math.sin(a) > 0 ? 1 : 0.55;    // denser face
+    if (rnd() > frontBias) continue;
+    const x = Math.cos(a) * w, z = Math.sin(a) * w * 1.08 + 0.02;
+    push(x + jit(0.008), y + jit(0.008), z + jit(0.008), y > 1.86 ? 1 : 0);
   }
-  // shoulder caps + arms angled down and slightly out, hands open.
-  // The right arm (screen right) is its own pivoting group so the avatar can
-  // raise it and present a card from his hand, like the reference video.
+  /* hair sweep — elegant arc cap with gold rim */
+  for (let i = 0; i < 900; i++) {
+    const a = Math.PI * (0.05 + rnd() * 0.9), y = 1.80 + rnd() * 0.24;
+    const w = prof(headW, Math.min(2.0, y)) * 1.04;
+    push(Math.cos(a) * w * (rnd() < 0.5 ? 1 : -1) * 0.92, y,
+         Math.sin(a) * w * 0.55 - 0.10, rnd() < 0.4 ? 1 : 0);
+  }
+  /* face structure: brow ridge, cheekbones, nose bridge + tip, jaw line */
+  const feature = (cx, cy, cz, sx, sy, sz, n, tone = 0) => {
+    for (let i = 0; i < n; i++)
+      push(cx + jit(sx), cy + jit(sy), cz + jit(sz), tone);
+  };
+  [-1, 1].forEach(s => {
+    feature(s * 0.135, 1.635, 0.345, 0.16, 0.04, 0.03, 170);       // brow
+    feature(s * 0.235, 1.44, 0.27, 0.13, 0.10, 0.05, 200);          // cheekbone
+    feature(s * 0.20, 1.20, 0.20, 0.20, 0.07, 0.05, 150);           // jaw
+      });
+  for (let i = 0; i < 420; i++) {                                     // nose
+    const t = rnd();
+    push(jit(0.022 + t * 0.04), 1.60 - t * 0.24, 0.36 + Math.sin(t * Math.PI) * 0.075, 0);
+  }
+  feature(0, 1.315, 0.345, 0.07, 0.02, 0.03, 160);                   // philtrum/chin shadow line
+
+  /* NECK + TRAPEZIUS slope into shoulders */
+  for (let i = 0; i < 1100; i++) {
+    const t = rnd(), a = rnd() * Math.PI * 2;
+    const y = 1.14 - t * 0.34, w = 0.155 + t * t * 0.62;
+    push(Math.cos(a) * w, y, Math.sin(a) * (0.15 + t * 0.16));
+  }
+  /* TORSO — pectoral shelf, tapered waist, dissolving hem */
+  const torsoW = [[0.86,0.92],[0.66,0.90],[0.40,0.80],[0.10,0.68],[-0.25,0.60],
+                  [-0.62,0.55],[-0.95,0.58],[-1.25,0.52],[-1.48,0.40]];
+  for (let i = 0; i < 9000; i++) {
+    const y = 0.86 - Math.pow(rnd(), 0.94) * 2.34;
+    const w = prof(torsoW, y), a = rnd() * Math.PI * 2;
+    if (Math.sin(a) < 0 && rnd() < 0.35) continue;    // front-weighted
+    let z = Math.sin(a) * w * 0.46;
+    if (z > 0 && y > 0.28 && y < 0.78)                // pectoral bulge
+      z += 0.09 * Math.sin((y - 0.28) / 0.5 * Math.PI) * (1 - Math.abs(Math.cos(a)));
+    push(Math.cos(a) * w + jit(0.01), y + jit(0.01), z + jit(0.01));
+  }
+  /* clavicle + sternum light lines */
+  [-1, 1].forEach(s => {
+    for (let i = 0; i < 140; i++) {
+      const t = rnd();
+      push(s * (0.08 + t * 0.72), 0.80 - t * 0.10 + jit(0.02), 0.40 - t * 0.16, 1);
+    }
+  });
+  for (let i = 0; i < 120; i++)
+    push(jit(0.035), 0.72 - rnd() * 1.15, 0.40 - Math.abs(rnd() - 0.5) * 0.12, 1);
+
+  /* ARMS — deltoid cap, upper arm, forearm, hand with fingers.
+     Right arm pivots at shoulder to present the weather card. */
   const armData = { pos: [], col: [] };
   [-1, 1].forEach(s => {
     if (s === 1) sink = armData;
-    for (let i = 0; i < 420; i++) {
-      const th = Math.random() * Math.PI * 2, ph = Math.acos(2 * Math.random() - 1);
-      const r = 0.26 * (0.9 + Math.random() * 0.15);
-      push(s * 0.80 + r * Math.sin(ph) * Math.cos(th),
-           0.94 + r * Math.cos(ph) * 0.9, r * Math.sin(ph) * Math.sin(th));
-    }
-    const limb = (x1, y1, x2, y2, r1, r2, n) => {
+    const limb = (x1, y1, z1, x2, y2, z2, r1, r2, n) => {
       for (let i = 0; i < n; i++) {
-        const t = Math.random(), a = Math.random() * Math.PI * 2;
-        const r = (r1 + (r2 - r1) * t) * (0.88 + Math.random() * 0.18);
+        const t = rnd(), a = rnd() * Math.PI * 2;
+        const r = (r1 + (r2 - r1) * t) * (0.9 + rnd() * 0.16);
         push(s * (x1 + (x2 - x1) * t) + Math.cos(a) * r,
-             y1 + (y2 - y1) * t + jitter(0.02), Math.sin(a) * r * 0.9);
+             y1 + (y2 - y1) * t + jit(0.015),
+             z1 + (z2 - z1) * t + Math.sin(a) * r * 0.88);
       }
     };
-    limb(0.86, 0.88, 1.06, 0.08, 0.185, 0.14, 780);   // upper arm
-    limb(1.06, 0.08, 1.16, -0.78, 0.135, 0.10, 720);  // forearm
-    for (let i = 0; i < 200; i++) {                    // hand
-      const th = Math.random() * Math.PI * 2, ph = Math.acos(2 * Math.random() - 1);
-      push(s * 1.17 + 0.10 * Math.sin(ph) * Math.cos(th),
-           -0.92 + 0.16 * Math.cos(ph), 0.06 * Math.sin(ph) * Math.sin(th));
+    for (let i = 0; i < 1500; i++) {                  // deltoid
+      const th = rnd() * Math.PI * 2, ph = Math.acos(2 * rnd() - 1);
+      const r = 0.265 * (0.9 + rnd() * 0.14);
+      push(s * 1.02 + r * Math.sin(ph) * Math.cos(th),
+           0.72 + r * Math.cos(ph) * 0.92, r * Math.sin(ph) * Math.sin(th));
     }
+    limb(1.06, 0.62, 0, 1.20, -0.18, 0.03, 0.205, 0.155, 2200);   // upper arm
+    limb(1.20, -0.18, 0.03, 1.26, -0.92, 0.10, 0.145, 0.105, 2000); // forearm
+    for (let i = 0; i < 650; i++) {                   // palm
+      const t = rnd();
+      push(s * 1.27 + jit(0.13), -0.98 - t * 0.20, 0.11 + jit(0.05));
+    }
+    for (let f = 0; f < 5; f++)                       // fingers
+      for (let i = 0; i < 130; i++) {
+        const t = rnd(), fx = s * (1.20 + f * 0.045) + (f === 0 ? -s * 0.05 : 0);
+        push(fx + jit(0.018), -1.16 - t * (0.20 - Math.abs(f - 2) * 0.025),
+             0.12 + jit(0.025));
+      }
     sink = null;
   });
-  // dissolving particle trail below the waist — hologram, not a statue
-  for (let i = 0; i < 650; i++) {
-    const y = -1.42 - Math.pow(Math.random(), 1.6) * 0.75;
-    const a = Math.random() * Math.PI * 2, w = halfW(-1.42) * (1 - (-1.42 - y) * 0.55);
-    push(Math.cos(a) * w * Math.random(), y, Math.sin(a) * w * 0.5 * Math.random());
+  /* dissolving hem */
+  for (let i = 0; i < 1100; i++) {
+    const y = -1.48 - Math.pow(rnd(), 1.5) * 0.62, a = rnd() * Math.PI * 2;
+    const w = 0.40 * (1 - (-1.48 - y) * 0.7);
+    push(Math.cos(a) * w * rnd(), y, Math.sin(a) * w * 0.45 * rnd());
   }
 
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   const bodyMat = new THREE.PointsMaterial({
-    size: 0.032, vertexColors: true, transparent: true, opacity: 0.92,
+    size: 0.023, vertexColors: true, transparent: true, opacity: 0.88,
     depthWrite: false, blending: THREE.AdditiveBlending });
   const body = new THREE.Points(geo, bodyMat);
   g.add(body);
+  /* faint inner volume — silhouette reads solid, cinematic */
+  const shellMat = new THREE.MeshBasicMaterial({ color: 0x0a4a66, transparent: true,
+    opacity: 0.07, depthWrite: false, blending: THREE.AdditiveBlending });
+  const headShell = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 18), shellMat);
+  headShell.scale.set(0.345, 0.47, 0.37); headShell.position.y = 1.54; g.add(headShell);
+  const torsoShell = new THREE.Mesh(new THREE.CylinderGeometry(0.86, 0.52, 2.25, 24, 1, true), shellMat);
+  torsoShell.scale.set(1, 1, 0.48); torsoShell.position.y = -0.28; g.add(torsoShell);
 
-  /* Formation: particles start scattered in a swirling cloud and fly in
-     to assemble the human silhouette (~1.8s), then settle stable.
-     Leaving human reverses it — dissolve back into the cloud. */
   const makeFormation = geometry => {
     const home = Float32Array.from(geometry.attributes.position.array);
     const n = home.length / 3, off = new Float32Array(home.length);
     for (let i = 0; i < n; i++) {
-      const th = Math.random() * Math.PI * 2, ph = Math.acos(2 * Math.random() - 1);
-      const r = 0.9 + Math.random() * 1.5;
+      const th = rnd() * Math.PI * 2, ph = Math.acos(2 * rnd() - 1);
+      const r = 0.9 + rnd() * 1.6;
       off[i * 3] = r * Math.sin(ph) * Math.cos(th);
       off[i * 3 + 1] = r * Math.cos(ph) * 0.8 + 0.4;
       off[i * 3 + 2] = r * Math.sin(ph) * Math.sin(th);
@@ -298,87 +349,77 @@ function humanAvatar() {
   };
   const formations = [makeFormation(geo)];
 
-  // presenting arm — pivots at the shoulder, raises to offer the weather card
   const armGeo = new THREE.BufferGeometry();
   armGeo.setAttribute('position', new THREE.Float32BufferAttribute(armData.pos, 3));
   armGeo.setAttribute('color', new THREE.Float32BufferAttribute(armData.col, 3));
   const arm = new THREE.Group();
-  arm.position.set(0.80, 0.94, 0);
+  arm.position.set(1.02, 0.72, 0);
   arm.add(new THREE.Points(armGeo, bodyMat));
-  const handGlow = solid(new THREE.SphereGeometry(0.13, 16, 12), GOLD, 0.0);
-  handGlow.position.set(0.37, -1.86, 0.05);          // at the hand
+  const handGlow = solid(new THREE.SphereGeometry(0.11, 16, 12), GOLD, 0.0);
+  handGlow.position.set(0.25, -1.95, 0.12);
   arm.add(handGlow);
   g.add(arm);
   formations.push(makeFormation(armGeo));
 
-  /* Mouth — particle lips that visibly open/close while Jarvis speaks.
-     Upper lip arc is fixed, lower lip arc + dark mouth cavity move down
-     with a speech-like oscillation. Idle: a calm closed line. */
+  /* Mouth — elegant particle lips, opens with speech */
   const lipPoints = (sign, color) => {
     const p = [];
-    for (let i = 0; i < 260; i++) {
-      const u = (Math.random() * 2 - 1);                    // -1..1 across mouth
-      const arc = sign * 0.028 * (1 - u * u);               // lip curvature
-      p.push(u * 0.105 + jitter(0.004), arc + jitter(0.006),
-             0.012 * (1 - u * u) + jitter(0.004));
+    for (let i = 0; i < 340; i++) {
+      const u = rnd() * 2 - 1;
+      p.push(u * 0.095 + jit(0.003), sign * 0.024 * (1 - u * u) + jit(0.005),
+             0.014 * (1 - u * u) + jit(0.003));
     }
-    const m = points(p, color, 0.026, 0.95);
+    const m = points(p, color, 0.021, 0.95);
     m.material.blending = THREE.AdditiveBlending;
     return m;
   };
   const mouth = new THREE.Group();
-  mouth.position.set(0, 1.365, 0.305);
-  const upperLip = lipPoints(1, GOLD);
-  const lowerLip = lipPoints(-1, TEAL);
+  mouth.position.set(0, 1.255, 0.315);
+  const upperLip = lipPoints(1, GOLD), lowerLip = lipPoints(-1, TEAL);
   const mouthCavity = solid(new THREE.SphereGeometry(1, 16, 12), 0x02141c, 0.92);
-  mouthCavity.scale.set(0.075, 0.004, 0.02);
-  mouthCavity.position.z = -0.012;
+  mouthCavity.scale.set(0.068, 0.004, 0.02); mouthCavity.position.z = -0.012;
   const mouthGlow = solid(new THREE.SphereGeometry(1, 16, 12), GOLD, 0.0);
-  mouthGlow.scale.set(0.09, 0.02, 0.02);
+  mouthGlow.scale.set(0.08, 0.018, 0.02);
   mouth.add(mouthCavity, upperLip, lowerLip, mouthGlow);
   g.add(mouth);
 
-  // faint inner volume so the silhouette reads solid, not hollow
-  const headShell = solid(new THREE.SphereGeometry(1, 20, 16), CYAN, 0.035);
-  headShell.scale.set(0.33, 0.42, 0.35); headShell.position.y = 1.56; g.add(headShell);
-
-  // glowing eyes + chest core (the speaking heart)
+  /* almond eyes with glow */
   const eyes = [-1, 1].map(s => {
-    const e = solid(new THREE.SphereGeometry(0.028, 10, 10), GOLD, 0.95);
-    e.position.set(s * 0.115, 1.63, 0.325); g.add(e); return e;
+    const e = solid(new THREE.SphereGeometry(0.030, 12, 10), GOLD, 0.98);
+    e.scale.set(1.5, 0.62, 0.6);
+    e.position.set(s * 0.135, 1.575, 0.345); g.add(e); return e;
   });
-  const core = solid(new THREE.SphereGeometry(0.13, 20, 16), GOLD, 0.9);
-  core.position.set(0, 0.55, 0.30); g.add(core);
-  const coreGlow = solid(new THREE.SphereGeometry(0.30, 20, 16), GOLD, 0.14);
+  /* small chest reactor — accent, not a disc */
+  const core = solid(new THREE.SphereGeometry(0.065, 20, 16), 0xfff3cf, 0.95);
+  core.position.set(0, 0.52, 0.43); g.add(core);
+  const coreRing = ring(0.115, GOLD, 0.008, 0.9);
+  coreRing.position.copy(core.position); g.add(coreRing);
+  const coreGlow = solid(new THREE.SphereGeometry(0.105, 20, 16), GOLD, 0.08);
   coreGlow.position.copy(core.position); g.add(coreGlow);
-
-  // voice rings that ripple out from the chest while speaking
   const voiceRings = [0, 1, 2].map(i => {
-    const r = ring(0.32, i === 1 ? TEAL : GOLD, 0.008, 0);
+    const r = ring(0.16, i === 1 ? TEAL : GOLD, 0.005, 0);
     r.position.copy(core.position); g.add(r); return r;
   });
-  // pedestal halo rings under the figure
-  [[1.35, TEAL, 0.35], [1.62, VIOLET, -0.22], [1.05, GOLD, 0.55]].forEach(([r, c, speed], i) => {
-    const holder = new THREE.Group(), t = ring(r, c, 0.011, 0.75 - i * 0.15);
+  [[1.25, TEAL, 0.35], [1.48, VIOLET, -0.22]].forEach(([r, c, speed], i) => {
+    const holder = new THREE.Group(), t = ring(r, c, 0.009, 0.65 - i * 0.18);
     t.rotation.x = Math.PI / 2; t.position.y = -2.02 - i * 0.09;
     holder.add(t); g.add(holder); spin.push({ o: holder, axis: 'y', speed });
   });
-  // sparse orbiting sparkles
   const dust = [];
-  for (let i = 0; i < 320; i++) {
-    const a = Math.random() * Math.PI * 2, r = 1.5 + Math.random() * 0.8;
-    dust.push(Math.cos(a) * r, -1.9 + Math.random() * 3.9, Math.sin(a) * r);
+  for (let i = 0; i < 260; i++) {
+    const a = rnd() * Math.PI * 2, r = 1.6 + rnd() * 0.8;
+    dust.push(Math.cos(a) * r, -1.9 + rnd() * 4.0, Math.sin(a) * r);
   }
-  const sparkles = points(dust, VIOLET, 0.028, 0.55); g.add(sparkles);
-  spin.push({ o: sparkles, axis: 'y', speed: 0.09 });
+  const sparkles = points(dust, VIOLET, 0.024, 0.45); g.add(sparkles);
+  spin.push({ o: sparkles, axis: 'y', speed: 0.08 });
 
   let speakLevel = 0, presentLevel = 0, mouthOpen = 0, formLevel = 0;
-  const state = { mouthOpen: 0, present: 0, form: 0 };   // exposed for audit/tests
+  const state = { mouthOpen: 0, present: 0, form: 0, particles: pos.length / 3 + armData.pos.length / 3 };
   const update = (t, dt, speaking, present = false, formTarget = 1) => {
     formLevel += Math.sign(formTarget - formLevel) *
       Math.min(Math.abs(formTarget - formLevel), dt / 1.8);
     const fe = formLevel * formLevel * (3 - 2 * formLevel);
-    if (formLevel < 1) {                     // only touch particles mid-formation
+    if (formLevel < 1) {
       const swirl = (1 - fe) * 2.4, cs = Math.cos(swirl), sn = Math.sin(swirl);
       for (const f of formations) {
         const arr = f.geometry.attributes.position.array;
@@ -393,48 +434,47 @@ function humanAvatar() {
     }
     const faceScale = Math.max(0.001, fe);
     mouth.scale.setScalar(faceScale);
-    eyes.forEach(e => { if (!speaking) e.scale.setScalar(faceScale); });
-    core.visible = coreGlow.visible = formLevel > 0.55;
+    headShell.visible = torsoShell.visible = formLevel > 0.6;
+    core.visible = coreGlow.visible = coreRing.visible = formLevel > 0.55;
     state.form = formLevel;
     speakLevel += ((speaking ? 1 : 0) - speakLevel) * Math.min(1, dt * 5);
     presentLevel += ((present ? 1 : 0) - presentLevel) * Math.min(1, dt * 2.6);
-    const pe = presentLevel * presentLevel * (3 - 2 * presentLevel);  // smoothstep
-    arm.rotation.z = pe * 0.98;                       // raise arm out to present
-    arm.rotation.x = pe * -0.18;                      // hand comes toward sir
-    handGlow.material.opacity = pe * (0.55 + 0.25 * Math.sin(t * 4));
-    handGlow.scale.setScalar(1 + pe * 0.9);
-    /* Speech-like mouth: fast syllable oscillation with natural pauses,
-       only while actually speaking; settles to a calm closed line. */
+    const pe = presentLevel * presentLevel * (3 - 2 * presentLevel);
+    arm.rotation.z = pe * 0.95;
+    arm.rotation.x = pe * -0.18;
+    handGlow.material.opacity = pe * (0.5 + 0.25 * Math.sin(t * 4));
+    handGlow.scale.setScalar(1 + pe * 0.8);
     const syllable = Math.abs(Math.sin(t * 13.5)) * Math.abs(Math.sin(t * 4.7 + 1.3));
     const target = speakLevel * (0.25 + 0.75 * syllable);
     mouthOpen += (target - mouthOpen) * Math.min(1, dt * 18);
-    lowerLip.position.y = -mouthOpen * 0.095;
-    upperLip.position.y = mouthOpen * 0.018;
-    mouthCavity.scale.y = 0.004 + mouthOpen * 0.042;
-    mouthGlow.material.opacity = mouthOpen * 0.35;
-    mouthGlow.scale.y = 0.02 + mouthOpen * 0.05;
+    lowerLip.position.y = -mouthOpen * 0.085;
+    upperLip.position.y = mouthOpen * 0.016;
+    mouthCavity.scale.y = 0.004 + mouthOpen * 0.038;
+    mouthGlow.material.opacity = mouthOpen * 0.32;
+    mouthGlow.scale.y = 0.018 + mouthOpen * 0.045;
     state.mouthOpen = mouthOpen; state.present = presentLevel;
-    const breath = Math.sin(t * 1.15);                       // idle breathing
+    const breath = Math.sin(t * 1.15);
     const talk = speakLevel * (0.6 + 0.4 * Math.sin(t * 11) * Math.sin(t * 5.3));
-    body.scale.set(1 + breath * 0.012 + talk * 0.02, 1, 1 + breath * 0.02 + talk * 0.03);
-    body.rotation.z = Math.sin(t * 0.5) * 0.012;             // gentle sway
-    bodyMat.size = 0.032 + talk * 0.014;                     // particles flare as he talks
-    bodyMat.opacity = 0.92 + Math.sin(t * 2.2) * 0.05 + talk * 0.08;  // shimmer
-    const pulse = 1 + breath * 0.10 + talk * 0.55;
+    body.scale.set(1 + breath * 0.008 + talk * 0.012, 1, 1 + breath * 0.014 + talk * 0.02);
+    bodyMat.size = 0.023 + talk * 0.007;
+    bodyMat.opacity = 0.88 + Math.sin(t * 2.2) * 0.04 + talk * 0.06;
+    const pulse = 1 + breath * 0.08 + talk * 0.45;
     core.scale.setScalar(pulse);
-    coreGlow.scale.setScalar(1 + breath * 0.15 + talk * 0.9);
-    coreGlow.material.opacity = 0.12 + talk * 0.30;
-    eyes.forEach(e => e.scale.setScalar(Math.max(0.001, fe) * (1 + talk * 0.6)));
+    coreRing.scale.setScalar(1 + talk * 0.25);
+    coreGlow.scale.setScalar(1 + breath * 0.12 + talk * 0.7);
+    coreGlow.material.opacity = 0.07 + talk * 0.14;
+    eyes.forEach(e => e.scale.set(1.5 * faceScale, 0.62 * faceScale * (1 + talk * 0.5), 0.6));
     voiceRings.forEach((r, i) => {
       const p = ((t * 0.55 + i / 3) % 1);
-      r.scale.setScalar(1 + p * 3.4);
-      r.material.opacity = speakLevel * (1 - p) * 0.65;
+      r.scale.setScalar(1 + p * 1.7);
+      r.material.opacity = speakLevel * (1 - p) * 0.28;
     });
   };
-  g.scale.setScalar(0.88);
-  g.position.y = -0.14;
+  g.scale.setScalar(0.93);
+  g.position.y = 0.02;
   return { group: g, spin, explode: null, update, state };
 }
+
 
 export const MODELS = [
   { id: 'reactor', tab: 'ARC REACTOR', name: 'ARC REACTOR', sub: 'CLEAN ENERGY CORE',

@@ -93,17 +93,35 @@ export class GestureEngine {
 
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
+/* Research-backed classification (viral Jarvis / Hand-Space builds):
+   pinch is a RATIO to hand size (wrist→middle knuckle), never an absolute
+   distance — absolute thresholds break as the hand moves toward/away from
+   the camera, which is exactly why pinch felt unreliable. Finger state is
+   joint-angle based, steadier than distance-to-wrist at odd angles. */
+const angleAt = (a, b, c) => {
+  const v1 = { x: a.x - b.x, y: a.y - b.y }, v2 = { x: c.x - b.x, y: c.y - b.y };
+  const m = Math.hypot(v1.x, v1.y) * Math.hypot(v2.x, v2.y) || 1;
+  return Math.acos(Math.min(1, Math.max(-1, (v1.x * v2.x + v1.y * v2.y) / m)));
+};
 export function classify(lm) {
-  const wrist = lm[0];
-  const curled = [8, 12, 16, 20].filter(tip =>
-    dist(lm[tip], wrist) < dist(lm[tip - 2], wrist) * 1.05).length;
-  const extended = [8, 12, 16, 20].filter(tip =>
-    dist(lm[tip], wrist) > dist(lm[tip - 2], wrist) * 1.18).length;
+  const handSize = Math.max(0.05, dist(lm[0], lm[9]));
+  let curled = 0, extended = 0;
+  for (const [mcp, pip, dip, tip] of [[5,6,7,8],[9,10,11,12],[13,14,15,16],[17,18,19,20]]) {
+    const bend = angleAt(lm[mcp], lm[pip], lm[dip]) + angleAt(lm[pip], lm[dip], lm[tip]);
+    if (bend < 3.6) curled++; else if (bend > 5.1) extended++;
+  }
   const pinchDist = dist(lm[4], lm[8]);
-  const pinch = pinchDist < 0.055;
+  const pinchRatio = pinchDist / handSize;
+  const pinch = pinchRatio < 0.30;
+  /* Cursor = index fingertip while pointing; as thumb closes in, blend to
+     the thumb-index midpoint (the proven pinch point) so grabbing a card
+     does not make the cursor jump sideways. */
+  const blend = Math.min(1, Math.max(0, (0.55 - pinchRatio) / 0.3));
+  const cx = lm[8].x + ((lm[4].x + lm[8].x) / 2 - lm[8].x) * blend;
+  const cy = lm[8].y + ((lm[4].y + lm[8].y) / 2 - lm[8].y) * blend;
   return {
-    landmarks: lm,
-    cursor: { x: 1 - lm[8].x, y: lm[8].y },          // mirrored index fingertip
+    landmarks: lm, handSize, pinchRatio,
+    cursor: { x: 1 - cx, y: cy },
     pinch, pinchDist, curled, extended,
     fist: curled >= 3 && !pinch,
     openHand: extended >= 3 && curled === 0 && !pinch,
@@ -189,7 +207,7 @@ export class PointFilter {
 const remap = (v, lo, hi) => Math.min(1, Math.max(0, (v - lo) / (hi - lo)));
 export const mapCursor = p => ({ x: remap(p.x, 0.14, 0.86), y: remap(p.y, 0.10, 0.90) });
 
-const HOLD_MS = { pinch: 70, fist: 110, openHand: 110, point: 60 };
+const HOLD_MS = { pinch: 45, fist: 110, openHand: 110, point: 50 };
 
 /* Open-hand air swipe decision — pure, so guide behaviour is testable.
    Needs: every sampled frame open-hand, mostly-horizontal travel,
@@ -209,7 +227,9 @@ export function swipeDirection(trail, now) {
 class GestureState {
   constructor() { this.state = 'point'; this.candidate = null; this.since = 0; }
   desired(h) {
-    const pinchIn = h.pinchDist < 0.042, pinchOut = h.pinchDist > 0.072;
+    // Wide hysteresis band (research: start ~0.26, end ~0.45 of hand size)
+    // stops pinch chattering on borderline frames.
+    const pinchIn = h.pinchRatio < 0.27, pinchOut = h.pinchRatio > 0.46;
     if (this.state === 'pinch' && !pinchOut) return 'pinch';
     if (pinchIn) return 'pinch';
     if (this.state === 'fist' && h.curled >= 2) return 'fist';
@@ -222,7 +242,8 @@ class GestureState {
     const want = this.desired(h);
     if (want === this.state) this.candidate = null;
     else if (want !== this.candidate) { this.candidate = want; this.since = now; }
-    else if (now - this.since >= (HOLD_MS[want] ?? 80)) {
+    else if (now - this.since >= (HOLD_MS[want] ?? 80) &&
+             (this.frames = (this.frames || 0) + 1) >= 2) {
       this.state = want; this.candidate = null;
     }
     h.pinch = this.state === 'pinch';

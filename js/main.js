@@ -80,10 +80,61 @@ const cardEls = APPS.map((app, i) => {
     <span class="card-status">${app.status}</span></span>`;
   b.addEventListener('mouseenter', () => focusCard(i));
   b.addEventListener('focus', () => focusCard(i));
-  b.addEventListener('click', () => expandCard(i, true));   // mouse / Enter fallback
+  b.addEventListener('click', e => {                        // mouse / Enter fallback
+    if (cardPhys[i].moved) { cardPhys[i].moved = false; return; }
+    expandCard(i, true);
+  });
+  b.addEventListener('pointerdown', e => {                  // mouse grab-carry too
+    const c = cardPhys[i], r = b.getBoundingClientRect();
+    c.held = true; c.moved = false; c.vx = c.vy = 0;
+    c.grabDX = e.clientX - (r.left + r.width / 2);
+    c.grabDY = e.clientY - (r.top + r.height / 2);
+    c.tx = c.x; c.ty = c.y; focusCard(i);
+    b.classList.add('dragging'); b.setPointerCapture(e.pointerId);
+  });
+  b.addEventListener('pointermove', e => {
+    const c = cardPhys[i]; if (!c.held) return;
+    const home = cardHome(i);
+    c.tx = e.clientX - c.grabDX - home.x;
+    c.ty = e.clientY - c.grabDY - home.y;
+    if (Math.hypot(c.tx - c.x, c.ty - c.y) > 6) c.moved = true;
+  });
+  const releaseMouse = () => {
+    const c = cardPhys[i]; c.held = false; b.classList.remove('dragging');
+  };
+  b.addEventListener('pointerup', releaseMouse);
+  b.addEventListener('pointercancel', releaseMouse);
   $('card-ring').appendChild(b);
   return b;
 });
+/* Card physics (Hand-Space pattern): pinch-grab a card, carry it through
+   the air, release — it flies with inertia, bounces off screen edges and
+   settles where dropped. Spring-follow while held = smooth, no jitter. */
+const cardPhys = APPS.map(() => ({ x:0, y:0, vx:0, vy:0, tx:0, ty:0,
+  held:false, moved:false, grabDX:0, grabDY:0 }));
+const cardHome = i => ({ x: APPS[i].x / 100 * innerWidth, y: APPS[i].y / 100 * innerHeight });
+let dragCard = -1, dragStartAt = 0, dragMovedPx = 0;
+function stepCards(dt) {
+  cardPhys.forEach((c, i) => {
+    if (c.held) {
+      const px = c.x, py = c.y, k = Math.min(1, dt * 18);
+      c.x += (c.tx - c.x) * k; c.y += (c.ty - c.y) * k;
+      if (dt > 0) { c.vx = (c.x - px) / dt; c.vy = (c.y - py) / dt; }
+    } else if (Math.abs(c.vx) > 4 || Math.abs(c.vy) > 4) {
+      c.x += c.vx * dt; c.y += c.vy * dt;
+      const fr = Math.pow(0.12, dt);            // air friction
+      c.vx *= fr; c.vy *= fr;
+      const home = cardHome(i), m = 90;
+      if (home.x + c.x < m) { c.x = m - home.x; c.vx = Math.abs(c.vx) * 0.55; }
+      if (home.x + c.x > innerWidth - m) { c.x = innerWidth - m - home.x; c.vx = -Math.abs(c.vx) * 0.55; }
+      if (home.y + c.y < 110) { c.y = 110 - home.y; c.vy = Math.abs(c.vy) * 0.55; }
+      if (home.y + c.y > innerHeight - 150) { c.y = innerHeight - 150 - home.y; c.vy = -Math.abs(c.vy) * 0.55; }
+    }
+    cardEls[i].style.setProperty('--dx', c.x.toFixed(1) + 'px');
+    cardEls[i].style.setProperty('--dy', c.y.toFixed(1) + 'px');
+    cardEls[i].style.zIndex = c.held ? 9 : '';
+  });
+}
 function focusCard(i) {
   focusedCard = i;
   cardEls.forEach((el, k) => el.classList.toggle('focused', k === i));
@@ -176,18 +227,34 @@ function selectModel(i, announce = false) {
 function dispose(obj) {
   obj.traverse(o => { o.geometry?.dispose(); o.material?.dispose?.(); });
 }
+/* Proper app opening — ALWAYS works, never "popup blocked".
+   Chrome blocks window.open from gesture/voice (no user activation), so
+   the app opens through an invisible link behind the card with a smooth
+   cinematic transition in the SAME tab. Back button returns to Jarvis. */
+let openingApp = false;
 function openApp(label, url) {
-  const win = window.open(url, '_blank', 'noopener');
-  if (win) { voice.speak(`Opening ${label}, sir.`); return true; }
-  /* Chrome blocks tabs opened without a click (voice counts as no click).
-     The expanded card stays up with a big pulsing OPEN button to pinch. */
-  $('btn-open-app').classList.add('attention');
-  voice.speak(`Popup blocked, sir. Pinch the open button, or say open app again.`);
-  return false;
+  if (openingApp) return true;
+  openingApp = true;
+  voice.speak(`Opening ${label}, sir.`);
+  const app = APPS.find(a => a.url === url);
+  const veil = document.createElement('div');
+  veil.id = 'app-transition';
+  veil.style.setProperty('--accent', app?.accent || '#38e1ff');
+  veil.innerHTML = `<div class="at-icon">${app?.icon || '◎'}</div>
+    <div class="at-name">${label.toUpperCase()}</div>
+    <div class="at-sub">OPENING · PRESS BACK TO RETURN TO JARVIS</div>
+    <div class="at-bar"><span></span></div>`;
+  document.body.appendChild(veil);
+  requestAnimationFrame(() => veil.classList.add('in'));
+  const link = document.createElement('a');       // invisible link behind card
+  link.href = url; link.rel = 'noopener'; link.style.display = 'none';
+  document.body.appendChild(link);
+  setTimeout(() => { window.location.href = url; }, 780);
+  return true;
 }
 function openCardAndApp(i) {
-  expandCard(i);                                   // visibly full screen first
-  openApp(APPS[i].name, APPS[i].url);              // then the real app tab
+  focusCard(i);
+  openApp(APPS[i].name, APPS[i].url);              // smooth transition into app
 }
 
 /* ---------- weather, presented from the avatar's hand ---------- */
@@ -442,8 +509,7 @@ const gestures = new GestureEngine($('camera'), $('landmarks'), {
     if (hands.length < 2 && !h.fist) twoFistZooming = false;
 
     /* Fist (freeze) → open hand: the PROPER APP opens directly (sir's
-       rule) — no popup card first. Only if Chrome blocks the tab does the
-       expanded card appear, with its pulsing OPEN button as fallback.
+       rule) — no popup card first, proper app opens with smooth transition.
        Suppressed during/after two-fist zoom so opening both hands after
        zooming never launches an app by accident. */
     if (h.fist && !twoFists && !twoFistZooming) {
@@ -453,10 +519,7 @@ const gestures = new GestureEngine($('camera'), $('landmarks'), {
                now - fistArmedAt < 3000 && now - lastFistTriggerAt > 1200) {
       lastFistTriggerAt = now; fistArmedAt = 0; fistSince = 0;
       if (expandedCard !== null) closeCard(true);
-      else if (!openApp(APPS[focusedCard].name, APPS[focusedCard].url)) {
-        expandCard(focusedCard);          // popup blocked: fallback card
-        $('btn-open-app').classList.add('attention');
-      }
+      else openApp(APPS[focusedCard].name, APPS[focusedCard].url);
     } else if (!h.fist && fistArmedAt && now - fistArmedAt >= 3000) {
       fistArmedAt = 0; fistSince = 0;               // stale arm expires
     } else if (!h.fist && !fistArmedAt) fistSince = 0;
@@ -493,6 +556,7 @@ const gestures = new GestureEngine($('camera'), $('landmarks'), {
           ? `FIST — FROZEN. OPEN YOUR HAND TO OPEN ${focusedName.toUpperCase()}`
           : 'FIST — FROZEN. OPEN YOUR HAND TO CLOSE')
       : h.fist ? 'FIST · FROZEN — HOLD A MOMENT…'
+      : dragCard >= 0 ? `CARRYING ${APPS[dragCard].name.toUpperCase()} — RELEASE TO DROP, THROW TO FLY`
       : h.pinch ? `PINCH · HOLDING ${MODELS[currentIndex].name} — DRAG TO ROTATE, RELEASE TO SETTLE`
       : h.openHand ? (weatherOpen ? 'OPEN HAND · SWIPE TO DISMISS WEATHER'
           : expandedCard === null
@@ -506,16 +570,38 @@ const gestures = new GestureEngine($('camera'), $('landmarks'), {
     $('camera-caption').textContent =
       `HAND TRACKING · ${h.gesture === 'openHand' ? 'OPEN HAND' : h.gesture.toUpperCase()}`;
 
-    // pinch: focus a card, click other buttons (edge-triggered, cooldown)
-    if (!cleanMode && h.pinch && !pinchDown && now - lastPinchAt > 450) {
+    /* Pinch-grab-carry (proven Jarvis pattern): pinch ON a card grabs it,
+       hand carries it through the air, release drops/throws it with
+       inertia. Quick pinch (short, still) expands the card. Pinch on
+       other buttons clicks; pinch on empty space grabs the hologram. */
+    if (!cleanMode && h.pinch && !pinchDown && now - lastPinchAt > 250) {
       lastPinchAt = now;
       const el = document.elementFromPoint(cursor.tx, cursor.ty)?.closest('button');
-      if (el?.classList.contains('app-card')) focusCard(+el.dataset.index);
-      else if (el) el.click();
+      if (el?.classList.contains('app-card') && expandedCard === null) {
+        dragCard = +el.dataset.index; dragStartAt = now; dragMovedPx = 0;
+        const c = cardPhys[dragCard], r = el.getBoundingClientRect();
+        c.held = true; c.vx = c.vy = 0;
+        c.grabDX = cursor.tx - (r.left + r.width / 2);
+        c.grabDY = cursor.ty - (r.top + r.height / 2);
+        c.tx = c.x; c.ty = c.y;
+        focusCard(dragCard); el.classList.add('dragging');
+      } else if (el && !el.classList.contains('app-card')) el.click();
+    }
+    if (dragCard >= 0) {
+      const c = cardPhys[dragCard], home = cardHome(dragCard);
+      if (h.pinch) {
+        const nx = cursor.tx - c.grabDX - home.x, ny = cursor.ty - c.grabDY - home.y;
+        dragMovedPx = Math.max(dragMovedPx, Math.hypot(nx - c.tx, ny - c.ty));
+        c.tx = nx; c.ty = ny;
+      } else {
+        c.held = false; cardEls[dragCard].classList.remove('dragging');
+        if (now - dragStartAt < 320 && dragMovedPx < 14) expandCard(dragCard, true);
+        dragCard = -1; lastPinchAt = now;
+      }
     }
     // pinch-drag rotates: smoothed velocity of the filtered cursor, with a
     // deadzone so a still pinch holds the hologram perfectly steady.
-    if (h.pinch && pinchDown && hands.length === 1 && prevCursorPx) {
+    if (h.pinch && pinchDown && dragCard < 0 && hands.length === 1 && prevCursorPx) {
       const dx = cursor.tx - prevCursorPx.x, dy = cursor.ty - prevCursorPx.y;
       rotVel.x += ((Math.abs(dx) < 0.7 ? 0 : dx) - rotVel.x) * 0.45;
       rotVel.y += ((Math.abs(dy) < 0.7 ? 0 : dy) - rotVel.y) * 0.45;
@@ -537,7 +623,7 @@ const gestures = new GestureEngine($('camera'), $('landmarks'), {
 
     /* Pinch grabs the central hologram itself: particles open/expand while
        held, pinch-drag rotates, release lets it settle back. */
-    grabbingModel = h.pinch && expandedCard === null && !hover;
+    grabbingModel = h.pinch && dragCard < 0 && expandedCard === null && !hover;
     cursorEl.classList.toggle('grabbing', grabbingModel);
 
     /* Open-hand swipe in the air switches hologram models (all six,
@@ -614,6 +700,7 @@ function toggleExplode(announce = false) {
 }
 function resetView(announce = false) {
   view.rotY = 0; view.rotX = 0.08; view.targetScale = 1;
+  cardPhys.forEach(c => { c.x = c.y = c.vx = c.vy = c.tx = c.ty = 0; c.held = false; });
   if (announce) voice.speak('View reset, sir.');
 }
 function toggleFullscreen() {
@@ -694,7 +781,8 @@ const startCard = APPS.findIndex(a => a.id === params.get('card'));
 if (startCard >= 0) focusCard(startCard);
 if (params.has('expanded')) expandCard(startCard >= 0 ? startCard : focusedCard);
 const forceSpeak = params.has('speak');       // audit: mouth-open frames
-if (params.has('weather')) showWeather();     // audit: weather beside avatar
+if (params.has('weather')) showWeather();
+if (params.has('dragdemo')) { const c = cardPhys[1]; c.x = 260; c.y = 120; c.vx = 500; c.vy = -260; focusCard(1); }     // audit: weather beside avatar
 if (params.has('settled') && current?.update) // audit: skip formation
   for (let i = 0; i < 220; i++)
     current.update(i * 0.05, 0.05, forceSpeak, weatherOpen, 1);
@@ -756,6 +844,7 @@ function frame(now) {
   $('stat-rot').textContent = `${Math.round(THREE.MathUtils.radToDeg(view.rotY) % 360)}°`;
   $('stat-scale').textContent = `${Math.round(view.scale * 100)}%`;
 
+  stepCards(dt);
   cursor.x += (cursor.tx - cursor.x) * Math.min(1, dt * 16);
   cursor.y += (cursor.ty - cursor.y) * Math.min(1, dt * 16);
   cursorEl.style.transform = `translate(${cursor.x}px,${cursor.y}px)`;
