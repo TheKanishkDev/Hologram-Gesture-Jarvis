@@ -61,6 +61,12 @@ camera/mic work). Opening via `file://` will NOT get camera/mic.
   SoulSync/Quorum/Google, follow-ups; commands always take priority.
   Replies are short, spoken in the closest calm British male voice,
   address sir, and show in the transcript while the mouth moves
+- Expand mode (latched): two-fist expand grows the hologram large, the
+  whole HUD sweeps away leaving a clean screen, and the app cards move
+  INSIDE the hologram (3x3 orbit) where pinch / fist-open opens the
+  proper app directly (same-tab smooth transition, never popup-blocked).
+  It stays expanded when the hand leaves the frame — only fists-together
+  shrink, open-hand swipe, voice "back/close", or Esc exits to the HUD
 - MediaPipe Hands gestures: fingertip cursor, pinch focus/click, pinch
   the hologram itself to grab it (particles open while held, pinch-drag
   rotates, release settles), two-fist apart/together zoom (two-hand pinch also zooms), dwell select,
