@@ -349,10 +349,10 @@ body.model-expanded #vignette{
   text-shadow:0 0 16px rgba(255,209,102,.45);animation:hint-in 1s .4s ease both}
 @media (max-width:1100px){body.model-expanded .app-card{width:108px;height:72px}}
 
-/* EXPAND ARMED — both fists shown: ready state pulses gold, chip visible
-   even on the clean expanded screen so sir sees the system understood. */
-body.expand-armed #gesture-chip{opacity:1 !important;pointer-events:none;
-  animation:armed-pulse .9s ease-in-out infinite alternate}
-body.expand-armed #expand-hint{color:var(--gold)}
-@keyframes armed-pulse{from{box-shadow:0 0 14px rgba(255,209,102,.3)}
+/* TWO-HAND SIZING — chip stays visible even on the clean expanded
+   screen so sir sees expand/shrink tracking is live. */
+body.expand-tracking #gesture-chip{opacity:1 !important;pointer-events:none;
+  animation:tracking-pulse .9s ease-in-out infinite alternate}
+body.expand-tracking #expand-hint{color:var(--gold)}
+@keyframes tracking-pulse{from{box-shadow:0 0 14px rgba(255,209,102,.3)}
   to{box-shadow:0 0 42px rgba(255,209,102,.85)}}
