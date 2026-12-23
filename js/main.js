@@ -935,7 +935,7 @@ addEventListener('pointermove', e => {
 addEventListener('pointerup', () => { dragging = false; });
 addEventListener('wheel', e => {
   view.targetScale = THREE.MathUtils.clamp(
-    view.targetScale * (e.deltaY < 0 ? 1.08 : 0.93), 0.45, 100000);
+    view.targetScale * (e.deltaY < 0 ? 1.08 : 0.93), 0.45, 1e12);
   expandGesture.syncScale(view.targetScale);
   if (!expandMode && view.targetScale >= 1.55) enterExpand();
   else if (expandMode && view.targetScale <= 1.28) exitExpand(false, true);

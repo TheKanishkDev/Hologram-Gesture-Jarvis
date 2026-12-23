@@ -12,10 +12,10 @@
 //   makes the hologram jump.
 // Pure state machine: no DOM, so the exact behaviour is unit-testable.
 /* Effectively unlimited (sir: "keep expanding maximum — no limit where
-   it stops"): repeated apart passes keep growing the size. 100000x is only
+   it stops"): repeated apart passes keep growing the size. 1e12x is only
    a numeric safety bound; rendering soft-compresses the visual scale
    (main.js visualScale) so the model never engulfs the camera. */
-export const EXPAND_MAX_SCALE = 100000;
+export const EXPAND_MAX_SCALE = 1e12;
 export const EXPAND_MIN_SCALE = 0.65;
 const DEADZONE = 0.04;        // ignore the first 4% of distance change
 const CONFIRM_RATIO = 0.045;  // movement must pass this to count
@@ -23,7 +23,14 @@ const CONFIRM_MS = 90;        // ...and hold that direction this long
 const REANCHOR_MS = 1400;     // still two hands: re-anchor, no drift build-up
 const STILL_END_MS = 900;     // tracking pass ends when hands hold still
 const SETTLE_MS = 380;        // entry/re-entry settling: re-anchor only
-const EXPONENT = 0.68;        // distance ratio -> scale, firm but not jumpy
+/* Nonlinear gain (sir: one apart pass = full expand, one together pass
+   = back to normal, no baar-baar passes). Small movements stay gentle
+   and controllable; a full apart/together sweep is amplified hard.
+   Symmetric in log space, so one together pass exactly undoes one
+   apart pass of the same hand travel. */
+const GAIN_SMALL = 1.15;      // slope for the first ~20% of travel
+const GAIN_LARGE = 2.4;       // slope beyond that (the full sweep)
+const GAIN_KNEE = 0.18;       // log-ratio where large gain takes over
 
 const clampScale = s => Math.min(EXPAND_MAX_SCALE,
   Math.max(EXPAND_MIN_SCALE, s));
@@ -86,7 +93,12 @@ export class ExpandGesture {
     const change = ratio - 1;
     const effective = Math.abs(change) <= DEADZONE ? 1
       : 1 + Math.sign(change) * (Math.abs(change) - DEADZONE);
-    return clampScale(this.anchorScale * Math.pow(effective, EXPONENT));
+    const logRatio = Math.log(effective);
+    const a = Math.abs(logRatio);
+    const logFactor = Math.sign(logRatio) *
+      (GAIN_SMALL * Math.min(a, GAIN_KNEE) +
+       GAIN_LARGE * Math.max(0, a - GAIN_KNEE));
+    return clampScale(this.anchorScale * Math.exp(logFactor));
   }
 
   /* input: { twoHands, dist, scale, now }

@@ -84,37 +84,171 @@ function earthGlobe() {
   return { group: g, spin, explode: null };
 }
 
+/* Premium Iron Suit — sculpted Mark VII hologram: gold faceplate with
+   angular glowing eyes, red helmet shell, layered pauldrons, chest
+   reactor with rings, pec/abs plating, gold panel lines, repulsor
+   palms, particle dust. Blended red/gold/cyan hologram mesh. */
 function ironSuit() {
   const g = new THREE.Group(), spin = [], parts = [];
-  const part = (geo, color, x, y, z, dir) => {
-    const m = wire(geo, color, 0.75);
-    m.position.set(x, y, z);
-    m.userData.home = m.position.clone();
-    m.userData.dir = new THREE.Vector3(...dir);
-    g.add(m); parts.push(m); return m;
+  const RED = 0xff3b30, DEEP = 0xb81f2d;
+  const part = dir => {
+    const grp = new THREE.Group();
+    grp.userData.home = grp.position.clone();
+    grp.userData.dir = new THREE.Vector3(...dir);
+    g.add(grp); parts.push(grp); return grp;
   };
-  part(new THREE.SphereGeometry(0.34, 20, 16), CORAL, 0, 1.62, 0, [0, 1, 0]);           // helmet
-  part(new THREE.BoxGeometry(0.42, 0.1, 0.1), GOLD, 0, 1.66, 0.3, [0, 0.6, 1]);          // visor
-  part(new THREE.CylinderGeometry(0.16, 0.2, 0.28, 12), GOLD, 0, 1.22, 0, [0, 0.4, 0]);  // neck
-  part(new THREE.BoxGeometry(1.05, 1.0, 0.55), CORAL, 0, 0.62, 0, [0, 0, -1]);           // torso
-  const reactor = solid(new THREE.CylinderGeometry(0.17, 0.17, 0.08, 24), 0xbdf3ff);
-  reactor.rotation.x = Math.PI / 2; reactor.position.set(0, 0.82, 0.32);
-  reactor.userData = { home: reactor.position.clone(), dir: new THREE.Vector3(0, 0, 2.2) };
-  g.add(reactor); parts.push(reactor);
-  [-1, 1].forEach(s => {
-    part(new THREE.SphereGeometry(0.3, 16, 12), GOLD, s * 0.72, 1.02, 0, [s * 1.4, 0.5, 0]);
-    part(new THREE.CylinderGeometry(0.17, 0.15, 0.85, 12), CORAL, s * 0.88, 0.45, 0, [s * 1.8, 0.1, 0]);
-    part(new THREE.CylinderGeometry(0.14, 0.17, 0.8, 12), GOLD, s * 0.95, -0.32, 0, [s * 2.1, -0.3, 0]);
-    part(new THREE.SphereGeometry(0.17, 14, 10), CYAN, s * 0.98, -0.85, 0, [s * 2.3, -0.7, 0.4]);
-    part(new THREE.CylinderGeometry(0.24, 0.2, 1.0, 12), CORAL, s * 0.34, -0.62, 0, [s * 0.9, -0.8, 0]);
-    part(new THREE.CylinderGeometry(0.18, 0.22, 1.0, 12), GOLD, s * 0.36, -1.6, 0, [s * 1.1, -1.5, 0]);
-    part(new THREE.BoxGeometry(0.3, 0.14, 0.55), CORAL, s * 0.36, -2.18, 0.12, [s * 1.2, -2.0, 0.5]);
+  // hologram armor: translucent fill + wireframe skin = blended mesh
+  const armor = (parent, geo, color, x=0, y=0, z=0, fill=0.20, wireOp=0.55) => {
+    const m = new THREE.Group();
+    m.add(solid(geo, color, fill), wire(geo, color, wireOp));
+    m.position.set(x, y, z); parent.add(m); return m;
+  };
+  const line = (parent, pts, color, r=0.008, op=0.9) => {
+    const curve = new THREE.CatmullRomCurve3(pts.map(p=>new THREE.Vector3(...p)));
+    const m = new THREE.Mesh(new THREE.TubeGeometry(curve, 32, r, 6),
+      new THREE.MeshBasicMaterial({color, transparent:true, opacity:op}));
+    parent.add(m); return m;
+  };
+  const glowDisc = (parent, x, y, z, r, color=0xd8f7ff) => {
+    const d = solid(new THREE.CylinderGeometry(r, r, 0.03, 28), color, 0.98);
+    d.rotation.x = Math.PI/2; d.position.set(x,y,z); parent.add(d);
+    const halo = solid(new THREE.SphereGeometry(r*1.7, 18, 14), CYAN, 0.13);
+    halo.position.set(x,y,z); parent.add(halo); return d;
+  };
+
+  /* HELMET — red shell + sculpted gold faceplate */
+  const helmet = part([0, 1.1, 0]);
+  const shell = armor(helmet, new THREE.SphereGeometry(0.37, 36, 26), RED, 0, 1.64, -0.05, 0.16, 0.5);
+  shell.scale.set(1.04, 1.14, 1.04);
+  const fp = new THREE.Shape();
+  fp.moveTo(-0.255, 0.30);
+  fp.bezierCurveTo(-0.30, 0.16, -0.285, 0.02, -0.24, -0.10);
+  fp.bezierCurveTo(-0.20, -0.22, -0.15, -0.33, -0.085, -0.385);
+  fp.lineTo(0.085, -0.385);
+  fp.bezierCurveTo(0.15, -0.33, 0.20, -0.22, 0.24, -0.10);
+  fp.bezierCurveTo(0.285, 0.02, 0.30, 0.16, 0.255, 0.30);
+  fp.bezierCurveTo(0.14, 0.375, -0.14, 0.375, -0.255, 0.30);
+  const face = armor(helmet, new THREE.ExtrudeGeometry(fp,
+    {depth:0.15, bevelEnabled:true, bevelThickness:0.045, bevelSize:0.035, bevelSegments:3, curveSegments:24}),
+    GOLD, 0, 1.63, 0.16, 0.58, 0.38);
+  // brow ridge + cheek seams + jaw line (panel lines)
+  line(helmet, [[-0.26,1.86,0.36],[-0.12,1.905,0.41],[0.12,1.905,0.41],[0.26,1.86,0.36]], DEEP, 0.011);
+  [-1,1].forEach(s=>{
+    line(helmet, [[s*0.25,1.78,0.35],[s*0.235,1.58,0.40],[s*0.17,1.38,0.38],[s*0.10,1.27,0.34]], DEEP, 0.008);
+    // angular glowing eye slit + halo
+    const eye = solid(new THREE.BoxGeometry(0.19,0.042,0.02), 0xeafcff, 1);
+    eye.position.set(s*0.138, 1.725, 0.43); eye.rotation.z = -s*0.22; helmet.add(eye);
+    const eyeGlow = solid(new THREE.SphereGeometry(0.085,14,10), CYAN, 0.20);
+    eyeGlow.scale.set(1.5,0.5,0.4); eyeGlow.position.copy(eye.position);
+    eyeGlow.rotation.z = -s*0.16; helmet.add(eyeGlow);
+    // ear pod
+    const ear = armor(helmet, new THREE.CylinderGeometry(0.085,0.085,0.07,20), GOLD, s*0.345, 1.62, 0.0, 0.3, 0.7);
+    ear.rotation.z = Math.PI/2;
   });
-  part(new THREE.BoxGeometry(0.85, 0.42, 0.5), GOLD, 0, -0.05, 0, [0, -0.3, -1]);        // pelvis
-  const halo = ring(2.35, CYAN, 0.01, 0.55);
-  halo.rotation.x = Math.PI / 2; halo.position.y = -2.3; g.add(halo);
-  spin.push({ o: halo, axis: 'z', speed: 0.25 });
-  g.scale.setScalar(0.82);
+  const crown = armor(helmet, new THREE.SphereGeometry(0.375,32,14,0,Math.PI*2,0,1.05), RED, 0,1.66,-0.03,0.34,0.5);
+  crown.scale.set(1.02,1.12,1.05);
+  // mouth grille slits
+  [-0.028,0,0.028].forEach(dy=>{
+    const slit = solid(new THREE.BoxGeometry(0.17,0.012,0.015), DEEP, 0.95);
+    slit.position.set(0, 1.345+dy, 0.395); helmet.add(slit);
+  });
+  line(helmet, [[-0.09,1.255,0.36],[0,1.235,0.39],[0.09,1.255,0.36]], GOLD, 0.008);
+
+  /* NECK rings */
+  const neck = part([0,0.5,0]);
+  [1.24,1.17,1.10].forEach((y,i)=>{
+    const r = ring(0.175-i*0.012, i%2?GOLD:RED, 0.016, 0.85);
+    r.rotation.x = Math.PI/2; r.position.y = y; neck.add(r);
+  });
+
+  /* TORSO — tapered chest, pec plates, abs, reactor */
+  const torso = part([0,0,-0.7]);
+  const chest = armor(torso, new THREE.CylinderGeometry(0.54,0.35,1.08,28,4), RED, 0,0.58,0, 0.26,0.40);
+  chest.scale.set(1.28,1,0.64);
+  [-1,1].forEach(s=>{
+    const pec = armor(torso, new THREE.SphereGeometry(0.34,26,18), s<0?RED:DEEP, s*0.285,0.88,0.20,0.22,0.55);
+    pec.scale.set(1.08,0.72,0.42); pec.rotation.z = -s*0.10;
+    line(torso, [[s*0.06,1.06,0.36],[s*0.34,1.02,0.34],[s*0.56,0.86,0.22],[s*0.60,0.62,0.10]], GOLD, 0.010);
+    line(torso, [[s*0.58,0.55,0.14],[s*0.46,0.30,0.24],[s*0.30,0.08,0.26]], CYAN, 0.007, 0.75);
+  });
+  for (let i=0;i<3;i++){ // abs segments
+    const ab = armor(torso, new THREE.SphereGeometry(0.30,22,14), i%2?DEEP:RED, 0,0.34-i*0.21,0.13,0.30,0.45);
+    ab.scale.set(1.18,0.34,0.42);
+  }
+  line(torso, [[0,0.62,0.38],[0,0.30,0.34],[0,-0.05,0.28]], GOLD, 0.008);
+  const reactor = part([0,0.15,2.0]);
+  glowDisc(reactor, 0, 0.84, 0.40, 0.145);
+  [0.185,0.225].forEach((r,i)=>{
+    const rr = ring(r, i?CYAN:GOLD, 0.013, 0.95); rr.position.set(0,0.84,0.40); reactor.add(rr);
+    spin.push({o:rr, axis:'z', speed:i?-0.9:0.7});
+  });
+  for (let k=0;k<10;k++){ const a=k/10*Math.PI*2;
+    const coil = wire(new THREE.BoxGeometry(0.045,0.045,0.04), GOLD, 0.9);
+    coil.position.set(Math.cos(a)*0.205, 0.84+Math.sin(a)*0.205, 0.40);
+    coil.rotation.z=a; reactor.add(coil);
+  }
+
+  /* PELVIS */
+  const pelvis = part([0,-0.4,-0.7]);
+  const pel = armor(pelvis, new THREE.CylinderGeometry(0.42,0.34,0.42,24), GOLD, 0,-0.18,0,0.18,0.5);
+  pel.scale.set(1.22,1,0.66);
+  line(pelvis, [[-0.48,-0.05,0.16],[0,-0.14,0.30],[0.48,-0.05,0.16]], RED, 0.011);
+
+  /* ARMS + LEGS */
+  [-1,1].forEach(s=>{
+    const arm = part([s*1.5,0.35,0]);
+    const pauldron = armor(arm, new THREE.SphereGeometry(0.35,28,20), RED, s*0.80,1.04,0,0.20,0.55);
+    pauldron.scale.set(1.18,0.72,1.02);
+    const pauldron2 = armor(arm, new THREE.SphereGeometry(0.27,24,16), GOLD, s*0.86,0.88,0.02,0.22,0.6);
+    pauldron2.scale.set(1.08,0.58,0.95);
+    const upper = armor(arm, new THREE.CylinderGeometry(0.19,0.14,0.82,20), DEEP, s*0.94,0.44,0,0.28,0.45);
+    upper.rotation.z = s*0.10;
+    const elbow = armor(arm, new THREE.SphereGeometry(0.145,18,14), GOLD, s*0.99,0.0,0.01,0.3,0.7);
+    const fore = armor(arm, new THREE.CylinderGeometry(0.145,0.205,0.80,20), RED, s*1.04,-0.44,0.03,0.30,0.50);
+    fore.rotation.z = s*0.06;
+    [0.68,0.30,-0.22,-0.62].forEach((y,i)=>{
+      const band = ring(i<2?0.175:0.195, i%2?RED:GOLD, 0.009, 0.65);
+      band.rotation.x=Math.PI/2; band.position.set(s*(0.90+ (0.68-y)*0.09), y, 0.02); arm.add(band);
+    });
+    const hand = armor(arm, new THREE.SphereGeometry(0.16,18,14), GOLD, s*1.08,-0.96,0.06,0.28,0.65);
+    hand.scale.set(0.9,1.12,0.9);
+    glowDisc(arm, s*1.08,-0.96,0.21, 0.075);   // repulsor palm
+
+    const leg = part([s*0.9,-1.1,0]);
+    const thigh = armor(leg, new THREE.CylinderGeometry(0.26,0.185,0.98,22), RED, s*0.34,-0.72,0,0.28,0.45);
+    thigh.rotation.z = s*0.03;
+    const knee = armor(leg, new THREE.CylinderGeometry(0.16,0.16,0.09,22), GOLD, s*0.36,-1.24,0.10,0.3,0.7);
+    knee.rotation.x = Math.PI/2;
+    const shin = armor(leg, new THREE.CylinderGeometry(0.17,0.22,0.96,22), DEEP, s*0.37,-1.74,0,0.30,0.50);
+    [-0.45,-1.05,-1.55,-2.02].forEach((y,i)=>{
+      const band = ring(i<2?0.225:0.205, i%2?GOLD:RED, 0.009, 0.65);
+      band.rotation.x=Math.PI/2; band.position.set(s*0.36,y,0); leg.add(band);
+    });
+    line(leg, [[s*0.20,-0.35,0.20],[s*0.30,-0.95,0.22],[s*0.36,-1.45,0.20],[s*0.37,-2.05,0.18]], GOLD, 0.008);
+    const boot = armor(leg, new THREE.BoxGeometry(0.30,0.16,0.58), RED, s*0.37,-2.30,0.13,0.22,0.6);
+    const toe = armor(leg, new THREE.SphereGeometry(0.15,16,12), GOLD, s*0.37,-2.32,0.40,0.28,0.65);
+    toe.scale.set(1,0.55,1);
+  });
+
+  /* particle dust — red/gold/cyan blended */
+  let seed=987654; const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+  const dustCols=[[RED,0.45],[GOLD,0.35],[CYAN,0.20]];
+  dustCols.forEach(([color,frac])=>{
+    const pts=[];
+    for(let i=0;i<650*frac;i++){
+      const a=rnd()*Math.PI*2, r=0.75+rnd()*1.15;
+      pts.push(Math.cos(a)*r, -2.3+rnd()*4.5, Math.sin(a)*r*0.7);
+    }
+    const p=points(pts,color,0.028,0.5); p.material.blending=THREE.AdditiveBlending;
+    g.add(p); spin.push({o:p,axis:'y',speed:0.05});
+  });
+  const halo = ring(2.0, CYAN, 0.01, 0.55);
+  halo.rotation.x = Math.PI/2; halo.position.y = -2.48; g.add(halo);
+  const halo2 = ring(1.65, GOLD, 0.008, 0.45);
+  halo2.rotation.x = Math.PI/2; halo2.position.y = -2.40; g.add(halo2);
+  spin.push({o:halo,axis:'z',speed:0.25},{o:halo2,axis:'z',speed:-0.35});
+  g.scale.setScalar(0.80);
+  g.position.y = 0.18;
   return { group: g, spin, explode: parts };
 }
 
