@@ -23,9 +23,12 @@ camera/mic work). Opening via `file://` will NOT get camera/mic.
   (PINCH/FIST/OPEN never flicker), sticky card focus with dwell bar,
   cursor trail, always-visible GESTURE GUIDE panel, live status chip
   saying the detected gesture and what happens next
-- Voice/fist "open mail/Chrome/..." opens the PROPER app every time with
-  a smooth cinematic transition (invisible link behind the card, same
-  tab — Chrome popup-blocking can never stop it; Back returns to Jarvis).
+- Voice/fist "open mail/Chrome/..." opens the PROPER app in ANOTHER tab
+  (Jarvis page stays open) with a smooth cinematic transition. On the
+  INITIALIZE click a named app window is primed, so later gesture/voice
+  opens navigate it and are never popup-blocked; if that window was
+  closed and popups are disallowed, Jarvis says so, shows one-time
+  allow-popups guidance and pulses the card OPEN button (real click).
   ASR aliases included (mails/mirror, crome, you tube, soul sink, forum)
 - Pinch-grab-carry cards (Hand-Space pattern from viral Jarvis builds):
   pinch a floating card, carry it through the air, release to drop,
@@ -35,7 +38,7 @@ camera/mic work). Opening via `file://` will NOT get camera/mic.
 - NEXUS-style floating app cards around the hologram: Chrome, Mail,
   YouTube, WhatsApp, SoulSync, Quorum, GitHub, LinkedIn, Spotify.
   Hover/pinch/dwell focuses a card; fist freezes cursor/focus, opening the hand opens the proper app directly
-  proper app opens smoothly in the same tab (Back returns to Jarvis)
+  proper app opens in its own tab (Jarvis stays open)
 - Holograms: Arc Reactor, Earth Globe, Iron Suit (exploded view),
   Quorum Cluster, Turbine Engine, Human Avatar (particle human that
   breathes and pulses while Jarvis speaks) — every model switchable by
