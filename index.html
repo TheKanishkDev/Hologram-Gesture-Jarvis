@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Hologram Gesture Jarvis</title>
+<meta name="description" content="J.A.R.V.I.S hologram gesture interface — hand gestures and voice control in your browser.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='50' cy='50' r='38' fill='none' stroke='%2338e1ff' stroke-width='8'/%3E%3Ccircle cx='50' cy='50' r='14' fill='%23ffd166'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="css/style.css">
+<script type="importmap">
+{"imports":{"three":"./js/vendor/three.module.js"}}
+</script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/hands.js" crossorigin="anonymous"></script>
+</head>
+<body>
+<canvas id="scene"></canvas>
+<div id="vignette"></div>
+<div id="cursor" hidden><span id="dwell-ring"></span></div>
+
+<header id="topbar">
+  <div class="panel" id="clock-panel">
+    <div id="clock">--:--:--</div>
+    <div id="date">—</div>
+  </div>
+  <div id="title-block">
+    <h1>J.A.R.V.I.S</h1>
+    <p>HOLOGRAM GESTURE INTERFACE</p>
+  </div>
+  <div class="panel" id="status-panel">
+    <div><span id="fps">—</span> FPS</div>
+    <div id="net-status">STANDALONE · TOP-LEVEL</div>
+  </div>
+</header>
+
+<aside class="panel side" id="systems">
+  <h2>SYSTEMS</h2>
+  <dl>
+    <div><dt>Camera / gestures</dt><dd id="sys-camera">STANDBY</dd></div>
+    <div><dt>Gesture</dt><dd id="sys-gesture">—</dd></div>
+    <div><dt>Voice commands</dt><dd id="sys-voice">STANDBY</dd></div>
+    <div><dt>Voice replies</dt><dd id="sys-replies">ON</dd></div>
+    <div><dt>Mic pulse</dt><dd id="sys-mic">OFF</dd></div>
+  </dl>
+  <div id="launcher">
+    <h3>LAUNCHER</h3>
+    <div id="launcher-grid"></div>
+  </div>
+</aside>
+
+<aside class="panel side" id="model-info">
+  <h2>HOLOGRAM</h2>
+  <div id="model-name">ARC REACTOR</div>
+  <div id="model-sub">—</div>
+  <ul id="model-facts"></ul>
+  <div id="model-stats">
+    <div><strong id="stat-rot">0°</strong><span>ROTATION</span></div>
+    <div><strong id="stat-scale">100%</strong><span>SCALE</span></div>
+  </div>
+</aside>
+
+<div id="banners"></div>
+
+<section id="initialize" class="panel">
+  <h2>Good evening, sir.</h2>
+  <p>Hand gestures and voice control run entirely in this browser tab.
+     Camera video never leaves this device.</p>
+  <button id="btn-initialize" type="button">INITIALIZE — GESTURES + VOICE</button>
+  <p class="hint">Chrome will ask for Camera and Microphone — allow both.
+     You can also explore with mouse and keyboard first.</p>
+  <button id="btn-mouse-only" type="button" class="ghost">CONTINUE WITH MOUSE ONLY</button>
+</section>
+
+<div id="voice-bar" hidden>
+  <span id="listening-chip">● LISTENING</span>
+  <span id="transcript">Say “Jarvis, show the globe”…</span>
+</div>
+
+<figure id="camera-box" hidden>
+  <video id="camera" autoplay playsinline muted></video>
+  <canvas id="landmarks"></canvas>
+  <figcaption id="camera-caption">HAND TRACKING</figcaption>
+</figure>
+
+<nav id="dock">
+  <div id="model-tabs" role="tablist"></div>
+  <div id="toolbar">
+    <button id="btn-gestures" type="button">◎ GESTURES</button>
+    <button id="btn-voice" type="button">🎙 VOICE</button>
+    <button id="btn-explode" type="button">✦ EXPLODE</button>
+    <button id="btn-reset" type="button">⟳ RESET VIEW</button>
+    <button id="btn-fullscreen" type="button">⛶ FULLSCREEN</button>
+    <button id="btn-help" type="button">? HELP</button>
+  </div>
+</nav>
+
+<dialog id="help">
+  <h2>Gesture &amp; voice guide</h2>
+  <ul>
+    <li><strong>Point</strong> — fingertip moves the cursor.</li>
+    <li><strong>Pinch</strong> — click. Pinch and drag — rotate the hologram.</li>
+    <li><strong>Hold still</strong> over a button — dwell select.</li>
+    <li><strong>Fist</strong> — compress the hologram.</li>
+    <li><strong>Two hands apart / together</strong> — zoom.</li>
+    <li><strong>Swipe</strong> left or right — switch hologram.</li>
+    <li><strong>Voice</strong> — “Jarvis, show the iron suit”, “open YouTube”,
+        “what time is it”, “explode”, “fullscreen”.</li>
+  </ul>
+  <button id="btn-help-close" type="button">CLOSE</button>
+</dialog>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
