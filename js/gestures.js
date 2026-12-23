@@ -105,26 +105,56 @@ const angleAt = (a, b, c) => {
 };
 export function classify(lm) {
   const handSize = Math.max(0.05, dist(lm[0], lm[9]));
-  let curled = 0, extended = 0;
-  for (const [mcp, pip, dip, tip] of [[5,6,7,8],[9,10,11,12],[13,14,15,16],[17,18,19,20]]) {
-    const bend = angleAt(lm[mcp], lm[pip], lm[dip]) + angleAt(lm[pip], lm[dip], lm[tip]);
-    if (bend < 3.6) curled++; else if (bend > 5.1) extended++;
-  }
+  /* Per-finger state. SIR'S BUG: pointing = index extended, other three
+     folded — counting "3 curled" read that as a FIST and froze the cursor.
+     Now the INDEX decides: index extended can NEVER be a fist; a fist
+     requires the index finger itself folded shut too. */
+  const fingers = [[5,6,7,8],[9,10,11,12],[13,14,15,16],[17,18,19,20]]
+    .map(([mcp, pip, dip, tip]) => {
+      const bend = angleAt(lm[mcp], lm[pip], lm[dip]) +
+                   angleAt(lm[pip], lm[dip], lm[tip]);
+      // Also: a straight finger's tip sits far from its knuckle.
+      const reach = dist(lm[mcp], lm[tip]) / handSize;
+      return {
+        bend, reach,
+        extended: bend > 5.0 || reach > 0.72,
+        curled: bend < 3.7 && reach < 0.62,
+      };
+    });
+  const curled = fingers.filter(f => f.curled).length;
+  const extended = fingers.filter(f => f.extended).length;
+  // Thumb too: sir's expand needs BOTH hands fully open, all ten fingers.
+  const thumbBend = angleAt(lm[2], lm[3], lm[4]);
+  const thumbExtended = thumbBend > 2.35 &&
+    dist(lm[2], lm[4]) / handSize > 0.42;
+  const indexExtended = fingers[0].extended;
+  const indexCurled = fingers[0].curled;
+  const pointing = indexExtended && extended <= 2;
   const pinchDist = dist(lm[4], lm[8]);
   const pinchRatio = pinchDist / handSize;
-  const pinch = pinchRatio < 0.30;
+  // A fist's thumb rests near the tucked index tip, so pinch distance
+  // alone would steal fist detection: index folded shut = never pinch.
+  const pinch = pinchRatio < 0.30 && !pointing && !indexCurled;
   /* Cursor = index fingertip while pointing; as thumb closes in, blend to
      the thumb-index midpoint (the proven pinch point) so grabbing a card
      does not make the cursor jump sideways. */
-  const blend = Math.min(1, Math.max(0, (0.55 - pinchRatio) / 0.3));
+  const blend = pointing ? 0   // pointing: cursor is the fingertip, exactly
+    : Math.min(1, Math.max(0, (0.55 - pinchRatio) / 0.3));
   const cx = lm[8].x + ((lm[4].x + lm[8].x) / 2 - lm[8].x) * blend;
   const cy = lm[8].y + ((lm[4].y + lm[8].y) / 2 - lm[8].y) * blend;
   return {
-    landmarks: lm, handSize, pinchRatio,
+    landmarks: lm, handSize, pinchRatio, fingers,
+    indexExtended, indexCurled, pointing,
     cursor: { x: 1 - cx, y: cy },
     pinch, pinchDist, curled, extended,
-    fist: curled >= 3 && !pinch,
+    // FIST only when the index is folded too — pointing is never a fist.
+    fist: indexCurled && curled >= 3 && !pinch,
     openHand: extended >= 3 && curled === 0 && !pinch,
+    thumbExtended,
+    // Fully open hand for the expand gesture: fingers + thumb out.
+    // >=3 (not 4): the pinky under-detects on real hands; curled===0
+    // still guarantees no finger is folded shut.
+    allFingersOpen: extended >= 3 && curled === 0 && thumbExtended && !pinch,
     palm: { x: 1 - lm[9].x, y: lm[9].y },
   };
 }
@@ -152,7 +182,7 @@ export function permissionMessage(err, kind) {
 export class OneEuro {
   // Heavier still-hand smoothing than before (sir: cursor must NOT shake
   // when the finger is held still), beta keeps fast moves responsive.
-  constructor(minCutoff = 0.32, beta = 9, dCutoff = 0.8) {
+  constructor(minCutoff = 0.25, beta = 9, dCutoff = 0.8) {
     this.minCutoff = minCutoff; this.beta = beta; this.dCutoff = dCutoff;
     this.x = null; this.dx = 0; this.t = null;
   }
@@ -192,7 +222,7 @@ export class PointFilter {
       [Math.floor(this.hist.length / 2)];
     const x = this.fx.filter(med('x'), t), y = this.fy.filter(med('y'), t);
     // Deadzone: residual micro-movement is jitter — hold perfectly still.
-    if (!this.out || Math.hypot(x - this.out.x, y - this.out.y) > 0.0028)
+    if (!this.out || Math.hypot(x - this.out.x, y - this.out.y) > 0.004)
       this.out = { x, y };
     return this.out;
   }
@@ -207,18 +237,20 @@ export class PointFilter {
 const remap = (v, lo, hi) => Math.min(1, Math.max(0, (v - lo) / (hi - lo)));
 export const mapCursor = p => ({ x: remap(p.x, 0.14, 0.86), y: remap(p.y, 0.10, 0.90) });
 
-const HOLD_MS = { pinch: 45, fist: 110, openHand: 110, point: 50 };
+/* Stricter confirmation: a gesture must be held deliberately before it
+   counts, so normal hand movement never triggers an action. */
+const HOLD_MS = { pinch: 90, fist: 200, openHand: 200, point: 40 };
 
 /* Open-hand air swipe decision — pure, so guide behaviour is testable.
    Needs: every sampled frame open-hand, mostly-horizontal travel,
    enough distance AND velocity. Pointing/pinch/fist never qualify. */
 export function swipeDirection(trail, now) {
-  if (!trail || trail.length < 4 || !trail.every(p => p.open)) return 0;
+  if (!trail || trail.length < 5 || !trail.every(p => p.open)) return 0;
   const first = trail[0], last = trail[trail.length - 1];
   const dx = last.x - first.x, dy = last.y - first.y;
   const dtMs = Math.max(1, now - first.t);
-  if (Math.abs(dx) > 0.16 && Math.abs(dx) > Math.abs(dy) * 1.6 &&
-      Math.abs(dx) / dtMs > 0.00045) return dx > 0 ? 1 : -1;
+  if (Math.abs(dx) > 0.22 && Math.abs(dx) > Math.abs(dy) * 2.0 &&
+      Math.abs(dx) / dtMs > 0.0006) return dx > 0 ? 1 : -1;
   return 0;
 }
 
@@ -230,10 +262,13 @@ class GestureState {
     // Wide hysteresis band (research: start ~0.26, end ~0.45 of hand size)
     // stops pinch chattering on borderline frames.
     const pinchIn = h.pinchRatio < 0.27, pinchOut = h.pinchRatio > 0.46;
+    if (h.pointing) return 'point';   // index up = pointing, NEVER fist/pinch
+    if (h.indexCurled && h.curled >= 3) return 'fist';  // fist beats pinch
     if (this.state === 'pinch' && !pinchOut) return 'pinch';
     if (pinchIn) return 'pinch';
-    if (this.state === 'fist' && h.curled >= 2) return 'fist';
-    if (h.curled >= 3) return 'fist';
+    // Fist hysteresis, but the index opening always breaks the fist.
+    if (this.state === 'fist' && h.indexCurled && h.curled >= 2) return 'fist';
+    if (h.indexCurled && h.curled >= 3) return 'fist';
     if (this.state === 'openHand' && h.extended >= 2 && h.curled <= 1) return 'openHand';
     if (h.extended >= 3 && h.curled === 0) return 'openHand';
     return 'point';
@@ -250,7 +285,7 @@ class GestureState {
     h.fist = this.state === 'fist';
     h.openHand = this.state === 'openHand';
     h.gesture = this.state;
-    h.fistForming = want === 'fist';   // curling into a fist right now
+    h.fistForming = want === 'fist' && h.indexCurled; // index folding shut
     return this.state;
   }
   reset() { this.state = 'point'; this.candidate = null; }
