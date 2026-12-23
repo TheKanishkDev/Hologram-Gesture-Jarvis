@@ -306,7 +306,7 @@ body.human-clean #transcript{font-size:16px;letter-spacing:.04em;
   box-shadow:0 26px 60px rgba(0,0,0,.6),0 0 44px color-mix(in srgb,var(--accent) 65%,transparent)}
 .app-card.dragging .card-inner{animation:none;transform:scale(1.14)}
 
-/* cinematic transition into the proper app (same tab, never blocked) */
+/* cinematic transition into the proper app (own tab, Jarvis stays) */
 #app-transition{position:fixed;inset:0;z-index:30;display:grid;place-content:center;
   justify-items:center;gap:14px;opacity:0;pointer-events:none;
   background:radial-gradient(ellipse at center,
