@@ -129,6 +129,8 @@ function selectModel(i, announce = false) {
   currentIndex = (i + MODELS.length) % MODELS.length;
   if (current) { scene.remove(current.group); dispose(current.group); }
   current = MODELS[currentIndex].build();
+  current.baseScale = current.group.scale.x || 1;
+  current.baseY = current.group.position.y || 0;
   scene.add(current.group);
   exploded = false; explodeT = 0;
   $('btn-explode').classList.toggle('active', false);
@@ -478,8 +480,11 @@ function frame(now) {
     current.group.rotation.set(view.rotX, view.rotY, 0);
     /* Pinch-hold opens the hologram up: particles expand toward sir. */
     current.group.scale.setScalar(
-      view.scale * (1 + grabT * 0.38) * (currentIndex === 2 ? 0.82 : 1));
-    current.group.position.y = Math.sin(now * 0.0009) * 0.07;
+      view.scale * (1 + grabT * 0.38) * (current.baseScale || 1));
+    /* Human avatar breathes and pulses while Jarvis speaks. */
+    current.update?.(now / 1000, dt,
+      voice.speaking || Boolean(window.speechSynthesis?.speaking));
+    current.group.position.y = (current.baseY || 0) + Math.sin(now * 0.0009) * 0.07;
     for (const s of current.spin) {
       if (s.curve) s.o.position.copy(
         s.curve.getPoint((now * 0.0001 * s.speed * 10 + s.offset) % 1));
