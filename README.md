@@ -29,7 +29,7 @@ camera/mic work). Opening via `file://` will NOT get camera/mic.
   (mails/mirror, crome, you tube, soul sink, forum, ...)
 - NEXUS-style floating app cards around the hologram: Chrome, Mail,
   YouTube, WhatsApp, SoulSync, Quorum, GitHub, LinkedIn, Spotify.
-  Hover/pinch/dwell focuses a card; fist close then open hand expands it
+  Hover/pinch/dwell focuses a card; fist freezes cursor/focus, opening the hand opens the proper app directly
   full screen in the HUD (real app opens in a new tab — apps cannot be
   embedded); fist again, swipe, Esc or click closes
 - Holograms: Arc Reactor, Earth Globe, Iron Suit (exploded view),
@@ -59,8 +59,8 @@ camera/mic work). Opening via `file://` will NOT get camera/mic.
   address sir, and show in the transcript while the mouth moves
 - MediaPipe Hands gestures: fingertip cursor, pinch focus/click, pinch
   the hologram itself to grab it (particles open while held, pinch-drag
-  rotates, release settles), two-hand pinch zoom, dwell select,
-  fist→open-hand card expand, open-hand swipe left/right in the air to
+  rotates, release settles), two-fist apart/together zoom (two-hand pinch also zooms), dwell select,
+  fist-freeze→open-hand proper app launch, open-hand swipe left/right in the air to
   switch holograms (all six; card/weather open → swipe closes that
   instead; pointing/pinch never triggers), visible gesture chip
 - Voice commands (webkitSpeechRecognition, continuous + auto-restart,
