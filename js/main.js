@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { MODELS } from './models.js';
-import { GestureEngine, permissionMessage } from './gestures.js';
+import { GestureEngine, permissionMessage, swipeDirection } from './gestures.js';
 import { VoiceEngine } from './voice.js';
+import { converse } from './brain.js';
 
 const $ = id => document.getElementById(id);
 /* Floating app cards (NEXUS ring). x/y = centre % of viewport. */
@@ -127,7 +128,8 @@ addEventListener('pointermove', e => {
 });
 
 /* HUMAN CONVERSATION MODE: clean stage, only the avatar (video transform). */
-let cleanMode = false, cleanBoost = 1;
+let cleanMode = false, cleanBoost = 1, weatherOpen = false, modelEnter = 1,
+    formTarget = 1, dissolving = false;
 function enterClean() {
   cleanMode = true;
   document.body.classList.add('human-clean');
@@ -142,10 +144,22 @@ function exitClean(announce = false) {
   if (announce) voice.speak('Everything is back, sir.');
 }
 function selectModel(i, announce = false) {
-  currentIndex = (i + MODELS.length) % MODELS.length;
+  const next = (i + MODELS.length) % MODELS.length;
+  /* Leaving human: particles dissolve first (~0.9s), then the next
+     hologram sweeps in. Entering human forms from scattered particles. */
+  if (current && MODELS[currentIndex].id === 'human' &&
+      MODELS[next].id !== 'human' && !dissolving) {
+    dissolving = true; formTarget = 0;
+    if (weatherOpen) closeWeather();
+    setTimeout(() => { dissolving = false; formTarget = 1; selectModel(next, announce); }, 920);
+    return;
+  }
+  currentIndex = next;
+  formTarget = 1;
   if (MODELS[currentIndex].id === 'human') enterClean(); else exitClean();
   if (current) { scene.remove(current.group); dispose(current.group); }
   current = MODELS[currentIndex].build();
+  modelEnter = 0;                       // cinematic sweep-in transition
   current.baseScale = current.group.scale.x || 1;
   current.baseY = current.group.position.y || 0;
   scene.add(current.group);
@@ -174,6 +188,92 @@ function openApp(label, url) {
 function openCardAndApp(i) {
   expandCard(i);                                   // visibly full screen first
   openApp(APPS[i].name, APPS[i].url);              // then the real app tab
+}
+
+/* ---------- weather, presented from the avatar's hand ---------- */
+const WX_CODES = { 0:['☀','Clear sky'],1:['◐','Mostly clear'],2:['⛅','Partly cloudy'],
+  3:['☁','Overcast'],45:['≋','Fog'],48:['≋','Fog'],51:['☂','Light drizzle'],
+  53:['☂','Drizzle'],55:['☂','Drizzle'],56:['☂','Freezing drizzle'],57:['☂','Freezing drizzle'],
+  61:['☂','Light rain'],63:['☂','Rain'],65:['☂','Heavy rain'],66:['☂','Freezing rain'],
+  67:['☂','Freezing rain'],71:['❄','Light snow'],73:['❄','Snow'],75:['❄','Heavy snow'],
+  77:['❄','Snow grains'],80:['☂','Light showers'],81:['☂','Showers'],82:['☂','Violent showers'],
+  85:['❄','Snow showers'],86:['❄','Snow showers'],95:['⚡','Thunderstorm'],
+  96:['⚡','Thunderstorm with hail'],99:['⚡','Thunderstorm with hail'] };
+const wxInfo = code => WX_CODES[code] || ['◐', 'Unknown conditions'];
+
+function closeWeather(announce = false) {
+  if (!weatherOpen) return;
+  weatherOpen = false;
+  const card = $('weather-card');
+  card.classList.add('closing');
+  setTimeout(() => { card.hidden = true; card.classList.remove('closing'); }, 440);
+  if (announce) voice.speak('Weather dismissed, sir.');
+}
+$('weather-close').addEventListener('click', () => closeWeather());
+
+async function showWeather() {
+  // The human presents it: switch to Human (clean stage) from anywhere.
+  const humanIdx = MODELS.findIndex(m => m.id === 'human');
+  if (currentIndex !== humanIdx) selectModel(humanIdx);
+  else enterClean();
+  if (expandedCard !== null) closeCard();
+  weatherOpen = true;
+  const card = $('weather-card');
+  card.hidden = false; card.classList.remove('closing');
+  card.style.animation = 'none'; void card.offsetWidth; card.style.animation = '';
+  $('weather-city').textContent = 'WEATHER';
+  $('weather-cond').textContent = 'Fetching live weather…';
+  $('weather-note').textContent = 'Live · Open-Meteo';
+  voice.speak('Of course, sir. One moment.');
+
+  let lat = 28.6139, lon = 77.2090, place = 'New Delhi',
+      note = 'Live · Open-Meteo · New Delhi (default — location not shared)';
+  try {
+    const pos = await new Promise((res, rej) =>
+      navigator.geolocation?.getCurrentPosition(res, rej,
+        { timeout: 4000, maximumAge: 600000 }) ?? rej(new Error('no geo')));
+    lat = pos.coords.latitude; lon = pos.coords.longitude;
+    place = 'Your location'; note = 'Live · Open-Meteo · your location';
+    try {
+      const r = await fetch(`https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lon}&localityLanguage=en`);
+      const j = await r.json();
+      if (j.city || j.locality) place = j.city || j.locality;
+    } catch { /* keep "Your location" */ }
+  } catch { /* honest fallback above */ }
+
+  try {
+    const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}` +
+      '&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,wind_speed_10m' +
+      '&hourly=temperature_2m,weather_code&daily=temperature_2m_max,temperature_2m_min' +
+      '&timezone=auto&forecast_days=2';
+    const r = await fetch(url);
+    if (!r.ok) throw new Error(`weather ${r.status}`);
+    const d = await r.json(), c = d.current;
+    const [icon, cond] = wxInfo(c.weather_code);
+    $('weather-city').textContent = place.toUpperCase();
+    $('weather-icon').textContent = icon;
+    $('weather-temp').textContent = `${Math.round(c.temperature_2m)}°`;
+    $('weather-cond').textContent = cond;
+    $('weather-feels').textContent = `${Math.round(c.apparent_temperature)}°`;
+    $('weather-hilo').textContent =
+      `${Math.round(d.daily.temperature_2m_max[0])}° / ${Math.round(d.daily.temperature_2m_min[0])}°`;
+    $('weather-humidity').textContent = `${Math.round(c.relative_humidity_2m)}%`;
+    $('weather-wind').textContent = `${Math.round(c.wind_speed_10m)}`;
+    const nowH = new Date(c.time).getHours();
+    $('weather-hourly').innerHTML = [1, 2, 3, 4, 5, 6].map(k => {
+      const idx = nowH + k;
+      return `<div><span>${String(idx % 24).padStart(2, '0')}:00</span>` +
+        `<b>${Math.round(d.hourly.temperature_2m[idx])}°</b></div>`;
+    }).join('');
+    $('weather-note').textContent = note;
+    if (weatherOpen) voice.speak(
+      `In ${place}, sir, it is ${Math.round(c.temperature_2m)} degrees with ${cond.toLowerCase()}. ` +
+      `Feels like ${Math.round(c.apparent_temperature)}, humidity ${Math.round(c.relative_humidity_2m)} percent.`);
+  } catch {
+    $('weather-cond').textContent = 'Could not reach the weather service';
+    $('weather-note').textContent = 'Check the connection, then say “show me the weather” again.';
+    if (weatherOpen) voice.speak('I could not reach the weather service, sir. Please check the connection.');
+  }
 }
 
 /* ---------- clock ---------- */
@@ -229,6 +329,9 @@ const voice = new VoiceEngine({
 
 function handleCommand(raw) {
   const cmd = raw.replace(/^jarvis[, ]*/, '');
+  if (/(close|hide|dismiss|remove|band karo).*(weather|mausam)/.test(cmd))
+    return closeWeather(true);
+  if (/weather|mausam/.test(cmd)) return showWeather();
   if (cleanMode && /show (the )?cards|show everything|bring.*back|exit|go back|^back$|normal mode|hud/.test(cmd))
     return exitClean(true);
   for (let i = 0; i < APPS.length; i++)
@@ -236,6 +339,8 @@ function handleCommand(raw) {
         cmd.includes('launch ' + v) || cmd === v)) { exitClean(); return openCardAndApp(i); }
   for (let i = 0; i < MODELS.length; i++)
     if (MODELS[i].voice.some(v => cmd.includes(v))) return selectModel(i, true);
+  if (/^(close|dismiss|band karo)/.test(cmd) && weatherOpen)
+    return closeWeather(true);
   if (/^(close|back|dismiss|band karo)/.test(cmd) && expandedCard !== null)
     return closeCard(true);
   if (cleanMode && /^(close|dismiss|band karo)/.test(cmd)) return exitClean(true);
@@ -259,7 +364,25 @@ function handleCommand(raw) {
   if (/stop listening|voice off/.test(cmd)) { voice.stop(); return; }
   if (/hello|hi jarvis|wake up/.test(cmd))
     return voice.speak('Good evening, sir. All systems at your command.');
-  if (/help|what can you do/.test(cmd)) { $('help').showModal(); return; }
+  if (/^help$|show help|gesture guide/.test(cmd)) { $('help').showModal(); return; }
+  /* Not a command — sir is talking. Converse like Jarvis, mouth moving,
+     reply shown in the transcript. Never a dead end. */
+  talkToJarvis(raw);
+}
+
+const chatHistory = [];
+let thinking = false;
+async function talkToJarvis(text) {
+  if (thinking) return;
+  thinking = true;
+  $('transcript').textContent = 'Jarvis is thinking…';
+  try {
+    const reply = await converse(text, chatHistory);
+    chatHistory.push(`Sir: ${text}`, `Jarvis: ${reply}`);
+    if (chatHistory.length > 8) chatHistory.splice(0, chatHistory.length - 8);
+    $('transcript').textContent = reply;
+    voice.speak(reply);
+  } finally { thinking = false; }
 }
 
 async function startVoice() {
@@ -360,9 +483,11 @@ const gestures = new GestureEngine($('camera'), $('landmarks'), {
           : 'FIST DETECTED — NOW OPEN YOUR HAND TO CLOSE')
       : h.fist ? 'FIST · HOLD A MOMENT…'
       : h.pinch ? `PINCH · HOLDING ${MODELS[currentIndex].name} — DRAG TO ROTATE, RELEASE TO SETTLE`
-      : h.openHand ? (expandedCard === null
-          ? `OPEN HAND · ${focusedName.toUpperCase()} FOCUSED — FIST, THEN OPEN, TO EXPAND`
-          : 'OPEN HAND · FIST OR SWIPE TO CLOSE')
+      : h.openHand ? (weatherOpen ? 'OPEN HAND · SWIPE TO DISMISS WEATHER'
+          : expandedCard === null
+          ? (cleanMode ? 'OPEN HAND · SWIPE LEFT / RIGHT TO SWITCH HOLOGRAM'
+             : `OPEN HAND · SWIPE TO SWITCH HOLOGRAM · FIST THEN OPEN EXPANDS ${focusedName.toUpperCase()}`)
+          : 'OPEN HAND · SWIPE OR FIST TO CLOSE CARD')
       : hoverCard ? `POINT · ${APPS[+hoverCard.dataset.index].name.toUpperCase()} — FIST, THEN OPEN HAND, TO EXPAND`
       : 'POINT · MOVE YOUR FINGER OVER A CARD';
     $('sys-gesture').textContent = gestureLabel;
@@ -404,15 +529,20 @@ const gestures = new GestureEngine($('camera'), $('landmarks'), {
     grabbingModel = h.pinch && expandedCard === null && !hover;
     cursorEl.classList.toggle('grabbing', grabbingModel);
 
-    // swipe switches model (or closes an expanded card)
-    palmTrail.push({ x: h.palm.x, t: now });
-    while (palmTrail.length && now - palmTrail[0].t > 320) palmTrail.shift();
-    if (!cleanMode && !h.pinch && !h.fist && now - lastSwipeAt > 900 && palmTrail.length > 2) {
-      const dx = h.palm.x - palmTrail[0].x;
-      if (Math.abs(dx) > 0.17) {
+    /* Open-hand swipe in the air switches hologram models (all six,
+       including Human — swiping in goes clean, swiping away restores HUD).
+       Conflict rule: expanded card / weather open → swipe closes that
+       instead. Only a true open hand counts, so pointing or pinch-drag
+       can never trigger it; distance + velocity + cooldown keep it stable. */
+    palmTrail.push({ x: h.palm.x, y: h.palm.y, t: now, open: h.openHand });
+    while (palmTrail.length && now - palmTrail[0].t > 380) palmTrail.shift();
+    if (h.openHand && hands.length === 1 && now - lastSwipeAt > 1100) {
+      const dir = swipeDirection(palmTrail, now);
+      if (dir !== 0) {
         lastSwipeAt = now; palmTrail = [];
-        if (expandedCard !== null) closeCard(true);
-        else selectModel(currentIndex + (dx > 0 ? 1 : -1), true);
+        if (weatherOpen) closeWeather(true);
+        else if (expandedCard !== null) closeCard(true);
+        else selectModel(currentIndex + dir, true);
       }
     }
     prevPalmX = h.palm.x;
@@ -510,7 +640,8 @@ addEventListener('wheel', e => {
     view.targetScale * (e.deltaY < 0 ? 1.08 : 0.93), 0.45, 2.2);
 }, { passive: true });
 addEventListener('keydown', e => {
-  if (e.key === 'Escape') expandedCard !== null ? closeCard() : exitClean(true);
+  if (e.key === 'Escape')
+    weatherOpen ? closeWeather() : expandedCard !== null ? closeCard() : exitClean(true);
   if (e.key === 'ArrowDown') { focusCard((focusedCard + 1) % APPS.length); cardEls[focusedCard].focus(); }
   if (e.key === 'ArrowUp') { focusCard((focusedCard + APPS.length - 1) % APPS.length); cardEls[focusedCard].focus(); }
   if (e.key === 'ArrowRight') selectModel(currentIndex + 1, true);
@@ -541,6 +672,11 @@ if (params.has('mouse')) $('initialize').hidden = true;
 const startCard = APPS.findIndex(a => a.id === params.get('card'));
 if (startCard >= 0) focusCard(startCard);
 if (params.has('expanded')) expandCard(startCard >= 0 ? startCard : focusedCard);
+const forceSpeak = params.has('speak');       // audit: mouth-open frames
+if (params.has('weather')) showWeather();     // audit: weather beside avatar
+if (params.has('settled') && current?.update) // audit: skip formation
+  for (let i = 0; i < 220; i++)
+    current.update(i * 0.05, 0.05, forceSpeak, weatherOpen, 1);
 let lastT = performance.now(), fpsFrames = 0, fpsSince = lastT, lowFpsStreak = 0;
 function frame(now) {
   requestAnimationFrame(frame);
@@ -572,12 +708,20 @@ function frame(now) {
   if (current) {
     current.group.rotation.set(view.rotX, view.rotY, 0);
     /* Pinch-hold opens the hologram up: particles expand toward sir. */
+    modelEnter = Math.min(1, modelEnter + dt * 1.7);
+    const enterEase = 1 - Math.pow(1 - modelEnter, 3);
     current.group.scale.setScalar(
-      view.scale * cleanBoost * (1 + grabT * 0.38) * (current.baseScale || 1));
-    /* Human avatar breathes and pulses while Jarvis speaks. */
+      view.scale * cleanBoost * (1 + grabT * 0.38) * (current.baseScale || 1) *
+      (0.72 + 0.28 * enterEase));
+    current.group.rotation.y += (1 - enterEase) * 0.9;   // sweep-in spin
+    /* Human avatar breathes, mouth moves while Jarvis speaks, and the
+       presenting arm stays raised while the weather card is out. */
     current.update?.(now / 1000, dt,
-      voice.speaking || Boolean(window.speechSynthesis?.speaking));
+      forceSpeak || voice.speaking || Boolean(window.speechSynthesis?.speaking),
+      weatherOpen, formTarget);
     current.group.position.y = (current.baseY || 0) + Math.sin(now * 0.0009) * 0.07;
+    const targetX = weatherOpen ? -0.85 : 0;      // make room for the card
+    current.group.position.x += (targetX - current.group.position.x) * Math.min(1, dt * 2.6);
     for (const s of current.spin) {
       if (s.curve) s.o.position.copy(
         s.curve.getPoint((now * 0.0001 * s.speed * 10 + s.offset) % 1));

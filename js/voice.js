@@ -78,11 +78,21 @@ export class VoiceEngine {
     speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(text);
     const voices = speechSynthesis.getVoices();
-    u.voice =
-      voices.find(v => /en[-_]GB/i.test(v.lang) && /male|george|ryan|daniel/i.test(v.name)) ||
-      voices.find(v => /en[-_]GB/i.test(v.lang)) ||
-      voices.find(v => /^en/i.test(v.lang)) || null;
-    u.rate = 0.98; u.pitch = 0.85;
+    /* Closest calm British male — the default Jarvis voice sir hears.
+       Prefer natural/neural British male voices; avoid robotic defaults. */
+    const score = v => {
+      let s = 0;
+      if (/en[-_]GB/i.test(v.lang)) s += 40;
+      if (/ryan|george|daniel|arthur|brian|thomas|oliver/i.test(v.name)) s += 30;
+      if (/natural|neural|online/i.test(v.name)) s += 25;
+      if (/male/i.test(v.name)) s += 10;
+      if (/female|zira|hazel|susan|libby|sonia/i.test(v.name)) s -= 40;
+      if (/^en/i.test(v.lang)) s += 5;
+      return s;
+    };
+    u.voice = [...voices].sort((a, b) => score(b) - score(a))[0] || null;
+    u.lang = 'en-GB';
+    u.rate = 0.96; u.pitch = 0.82; u.volume = 1;
     this.speaking = true;
     u.onend = u.onerror = () => { this.speaking = false; };
     speechSynthesis.speak(u);

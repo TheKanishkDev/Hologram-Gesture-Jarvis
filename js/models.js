@@ -189,8 +189,10 @@ function humanAvatar() {
   const cTeal = new THREE.Color(TEAL), cCyan = new THREE.Color(CYAN),
         cGold = new THREE.Color(GOLD), cViolet = new THREE.Color(VIOLET),
         tmp = new THREE.Color();
+  let sink = null;   // when set, particles go to the presenting arm instead
   const push = (x, y, z) => {
-    pos.push(x, y, z);
+    if (sink) { sink.pos.push(x - 0.80, y - 0.94, z); }  // relative to shoulder pivot
+    else pos.push(x, y, z);
     // blended mesh colour: teal/cyan body, gold heart of the chest,
     // violet at the edges and crown — never plain blue.
     const edge = Math.min(1, Math.abs(x) / 1.15);
@@ -199,7 +201,7 @@ function humanAvatar() {
     const heart = Math.exp(-((x * x) / 0.10 + ((y - 0.55) ** 2) / 0.22 + (z * z) / 0.10));
     tmp.lerp(cGold, Math.min(0.9, heart));
     const b = 0.62 + Math.random() * 0.38;
-    col.push(tmp.r * b, tmp.g * b, tmp.b * b);
+    (sink ? sink.col : col).push(tmp.r * b, tmp.g * b, tmp.b * b);
   };
   const jitter = s => (Math.random() - 0.5) * s;
 
@@ -234,8 +236,12 @@ function humanAvatar() {
     push(Math.cos(a) * w * r + jitter(0.015), y + jitter(0.015),
          Math.sin(a) * w * 0.52 * r + jitter(0.015));
   }
-  // shoulder caps + arms angled down and slightly out, hands open
+  // shoulder caps + arms angled down and slightly out, hands open.
+  // The right arm (screen right) is its own pivoting group so the avatar can
+  // raise it and present a card from his hand, like the reference video.
+  const armData = { pos: [], col: [] };
   [-1, 1].forEach(s => {
+    if (s === 1) sink = armData;
     for (let i = 0; i < 420; i++) {
       const th = Math.random() * Math.PI * 2, ph = Math.acos(2 * Math.random() - 1);
       const r = 0.26 * (0.9 + Math.random() * 0.15);
@@ -257,6 +263,7 @@ function humanAvatar() {
       push(s * 1.17 + 0.10 * Math.sin(ph) * Math.cos(th),
            -0.92 + 0.16 * Math.cos(ph), 0.06 * Math.sin(ph) * Math.sin(th));
     }
+    sink = null;
   });
   // dissolving particle trail below the waist — hologram, not a statue
   for (let i = 0; i < 650; i++) {
@@ -273,6 +280,63 @@ function humanAvatar() {
     depthWrite: false, blending: THREE.AdditiveBlending });
   const body = new THREE.Points(geo, bodyMat);
   g.add(body);
+
+  /* Formation: particles start scattered in a swirling cloud and fly in
+     to assemble the human silhouette (~1.8s), then settle stable.
+     Leaving human reverses it — dissolve back into the cloud. */
+  const makeFormation = geometry => {
+    const home = Float32Array.from(geometry.attributes.position.array);
+    const n = home.length / 3, off = new Float32Array(home.length);
+    for (let i = 0; i < n; i++) {
+      const th = Math.random() * Math.PI * 2, ph = Math.acos(2 * Math.random() - 1);
+      const r = 0.9 + Math.random() * 1.5;
+      off[i * 3] = r * Math.sin(ph) * Math.cos(th);
+      off[i * 3 + 1] = r * Math.cos(ph) * 0.8 + 0.4;
+      off[i * 3 + 2] = r * Math.sin(ph) * Math.sin(th);
+    }
+    return { geometry, home, off };
+  };
+  const formations = [makeFormation(geo)];
+
+  // presenting arm — pivots at the shoulder, raises to offer the weather card
+  const armGeo = new THREE.BufferGeometry();
+  armGeo.setAttribute('position', new THREE.Float32BufferAttribute(armData.pos, 3));
+  armGeo.setAttribute('color', new THREE.Float32BufferAttribute(armData.col, 3));
+  const arm = new THREE.Group();
+  arm.position.set(0.80, 0.94, 0);
+  arm.add(new THREE.Points(armGeo, bodyMat));
+  const handGlow = solid(new THREE.SphereGeometry(0.13, 16, 12), GOLD, 0.0);
+  handGlow.position.set(0.37, -1.86, 0.05);          // at the hand
+  arm.add(handGlow);
+  g.add(arm);
+  formations.push(makeFormation(armGeo));
+
+  /* Mouth — particle lips that visibly open/close while Jarvis speaks.
+     Upper lip arc is fixed, lower lip arc + dark mouth cavity move down
+     with a speech-like oscillation. Idle: a calm closed line. */
+  const lipPoints = (sign, color) => {
+    const p = [];
+    for (let i = 0; i < 260; i++) {
+      const u = (Math.random() * 2 - 1);                    // -1..1 across mouth
+      const arc = sign * 0.028 * (1 - u * u);               // lip curvature
+      p.push(u * 0.105 + jitter(0.004), arc + jitter(0.006),
+             0.012 * (1 - u * u) + jitter(0.004));
+    }
+    const m = points(p, color, 0.026, 0.95);
+    m.material.blending = THREE.AdditiveBlending;
+    return m;
+  };
+  const mouth = new THREE.Group();
+  mouth.position.set(0, 1.365, 0.305);
+  const upperLip = lipPoints(1, GOLD);
+  const lowerLip = lipPoints(-1, TEAL);
+  const mouthCavity = solid(new THREE.SphereGeometry(1, 16, 12), 0x02141c, 0.92);
+  mouthCavity.scale.set(0.075, 0.004, 0.02);
+  mouthCavity.position.z = -0.012;
+  const mouthGlow = solid(new THREE.SphereGeometry(1, 16, 12), GOLD, 0.0);
+  mouthGlow.scale.set(0.09, 0.02, 0.02);
+  mouth.add(mouthCavity, upperLip, lowerLip, mouthGlow);
+  g.add(mouth);
 
   // faint inner volume so the silhouette reads solid, not hollow
   const headShell = solid(new THREE.SphereGeometry(1, 20, 16), CYAN, 0.035);
@@ -308,9 +372,48 @@ function humanAvatar() {
   const sparkles = points(dust, VIOLET, 0.028, 0.55); g.add(sparkles);
   spin.push({ o: sparkles, axis: 'y', speed: 0.09 });
 
-  let speakLevel = 0;
-  const update = (t, dt, speaking) => {
+  let speakLevel = 0, presentLevel = 0, mouthOpen = 0, formLevel = 0;
+  const state = { mouthOpen: 0, present: 0, form: 0 };   // exposed for audit/tests
+  const update = (t, dt, speaking, present = false, formTarget = 1) => {
+    formLevel += Math.sign(formTarget - formLevel) *
+      Math.min(Math.abs(formTarget - formLevel), dt / 1.8);
+    const fe = formLevel * formLevel * (3 - 2 * formLevel);
+    if (formLevel < 1) {                     // only touch particles mid-formation
+      const swirl = (1 - fe) * 2.4, cs = Math.cos(swirl), sn = Math.sin(swirl);
+      for (const f of formations) {
+        const arr = f.geometry.attributes.position.array;
+        for (let i = 0; i < arr.length; i += 3) {
+          const ox = f.off[i], oz = f.off[i + 2], k = 1 - fe;
+          arr[i] = f.home[i] + (ox * cs - oz * sn) * k;
+          arr[i + 1] = f.home[i + 1] + f.off[i + 1] * k;
+          arr[i + 2] = f.home[i + 2] + (ox * sn + oz * cs) * k;
+        }
+        f.geometry.attributes.position.needsUpdate = true;
+      }
+    }
+    const faceScale = Math.max(0.001, fe);
+    mouth.scale.setScalar(faceScale);
+    eyes.forEach(e => { if (!speaking) e.scale.setScalar(faceScale); });
+    core.visible = coreGlow.visible = formLevel > 0.55;
+    state.form = formLevel;
     speakLevel += ((speaking ? 1 : 0) - speakLevel) * Math.min(1, dt * 5);
+    presentLevel += ((present ? 1 : 0) - presentLevel) * Math.min(1, dt * 2.6);
+    const pe = presentLevel * presentLevel * (3 - 2 * presentLevel);  // smoothstep
+    arm.rotation.z = pe * 0.98;                       // raise arm out to present
+    arm.rotation.x = pe * -0.18;                      // hand comes toward sir
+    handGlow.material.opacity = pe * (0.55 + 0.25 * Math.sin(t * 4));
+    handGlow.scale.setScalar(1 + pe * 0.9);
+    /* Speech-like mouth: fast syllable oscillation with natural pauses,
+       only while actually speaking; settles to a calm closed line. */
+    const syllable = Math.abs(Math.sin(t * 13.5)) * Math.abs(Math.sin(t * 4.7 + 1.3));
+    const target = speakLevel * (0.25 + 0.75 * syllable);
+    mouthOpen += (target - mouthOpen) * Math.min(1, dt * 18);
+    lowerLip.position.y = -mouthOpen * 0.095;
+    upperLip.position.y = mouthOpen * 0.018;
+    mouthCavity.scale.y = 0.004 + mouthOpen * 0.042;
+    mouthGlow.material.opacity = mouthOpen * 0.35;
+    mouthGlow.scale.y = 0.02 + mouthOpen * 0.05;
+    state.mouthOpen = mouthOpen; state.present = presentLevel;
     const breath = Math.sin(t * 1.15);                       // idle breathing
     const talk = speakLevel * (0.6 + 0.4 * Math.sin(t * 11) * Math.sin(t * 5.3));
     body.scale.set(1 + breath * 0.012 + talk * 0.02, 1, 1 + breath * 0.02 + talk * 0.03);
@@ -321,7 +424,7 @@ function humanAvatar() {
     core.scale.setScalar(pulse);
     coreGlow.scale.setScalar(1 + breath * 0.15 + talk * 0.9);
     coreGlow.material.opacity = 0.12 + talk * 0.30;
-    eyes.forEach(e => e.scale.setScalar(1 + talk * 0.6));
+    eyes.forEach(e => e.scale.setScalar(Math.max(0.001, fe) * (1 + talk * 0.6)));
     voiceRings.forEach((r, i) => {
       const p = ((t * 0.55 + i / 3) % 1);
       r.scale.setScalar(1 + p * 3.4);
@@ -330,7 +433,7 @@ function humanAvatar() {
   };
   g.scale.setScalar(0.88);
   g.position.y = -0.14;
-  return { group: g, spin, explode: null, update };
+  return { group: g, spin, explode: null, update, state };
 }
 
 export const MODELS = [

@@ -168,6 +168,19 @@ export const mapCursor = p => ({ x: remap(p.x, 0.14, 0.86), y: remap(p.y, 0.10, 
 
 const HOLD_MS = { pinch: 70, fist: 110, openHand: 110, point: 60 };
 
+/* Open-hand air swipe decision — pure, so guide behaviour is testable.
+   Needs: every sampled frame open-hand, mostly-horizontal travel,
+   enough distance AND velocity. Pointing/pinch/fist never qualify. */
+export function swipeDirection(trail, now) {
+  if (!trail || trail.length < 4 || !trail.every(p => p.open)) return 0;
+  const first = trail[0], last = trail[trail.length - 1];
+  const dx = last.x - first.x, dy = last.y - first.y;
+  const dtMs = Math.max(1, now - first.t);
+  if (Math.abs(dx) > 0.16 && Math.abs(dx) > Math.abs(dy) * 1.6 &&
+      Math.abs(dx) / dtMs > 0.00045) return dx > 0 ? 1 : -1;
+  return 0;
+}
+
 export class HandStabilizer {
   constructor() {
     this.cursorF = new PointFilter();
