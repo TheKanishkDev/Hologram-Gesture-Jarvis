@@ -295,7 +295,7 @@ body.human-clean #transcript{font-size:16px;letter-spacing:.04em;
 #weather-icon{flex:none}
 #weather-temp{white-space:nowrap}
 @media (max-height:820px){
-  #gesture-guide{top:334px}
+  #gesture-guide{top:322px}
   #guide-rows{gap:5px}
   #guide-rows p{font-size:10px;line-height:1.3}
 }
