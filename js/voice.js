@@ -64,7 +64,9 @@ export function normalizeTranscript(raw) {
   return t;
 }
 
-const STRONG_COMMAND = /\b(open|launch|show|switch to|close|weather|next|previous|explode|assemble|suit up|play music|pause music|next song|full ?screen|reset view)\b/;
+import { polishSpeech } from './brain.js';
+
+const STRONG_COMMAND = /\b(open|launch|show|switch to|close|weather|next|previous|explode|assemble|suit up|play music|pause music|next song|full ?screen|reset view|timer|remind me|note this|status)\b/;
 const FILLER = /^(uh+|um+|hmm+|ah+|oh+|ha+|the|a|i|you)$/;
 
 export class VoiceEngine {
@@ -235,7 +237,9 @@ export class VoiceEngine {
         // LISTEN → ANALYZE → ACT: only a COMPLETE final utterance is ever
         // delivered. Interim/partial speech never triggers anything —
         // acting on half a sentence is how wrong actions happened.
-        if (finalConf < 0.35 && !STRONG_COMMAND.test(normalizeTranscript(final))) return;
+        // Confidence gate: mumbled/background speech never reaches
+        // intent analysis unless it clearly contains a command.
+        if (finalConf < 0.45 && !STRONG_COMMAND.test(normalizeTranscript(final))) return;
         this.deliver(final, { confidence: finalConf });
       }
     };
@@ -274,11 +278,20 @@ export class VoiceEngine {
     try { speechSynthesis.cancel(); } catch { /* nothing playing */ }
   }
 
-  async speak(text) {
-    if (!window.speechSynthesis || !text) return;
+  async speak(rawText) {
+    if (!window.speechSynthesis || !rawText) return;
+    // Every line is polished: "sir" at most once and not in consecutive
+    // replies, short and crisp — no sir-spam, no repeated phrases.
+    const text = polishSpeech(rawText, this.lastSpoken.text);
+    if (!text) return;
     const now = Date.now();
-    // Dedupe: the same line never plays twice in a row.
-    if (text === this.lastSpoken.text && now - this.lastSpoken.at < 6000) return;
+    const norm = x => x.toLowerCase().replace(/[^a-z0-9 ]/g, '').trim();
+    // Dedupe: same line, or same opening, never plays twice back-to-back.
+    if (now - this.lastSpoken.at < 15000 &&
+        (norm(text) === norm(this.lastSpoken.text) ||
+         norm(text).split(' ').slice(0, 4).join(' ') ===
+           norm(this.lastSpoken.text).split(' ').slice(0, 4).join(' ') &&
+           norm(text).length > 12)) return;
     this.lastSpoken = { text, at: now };
     const token = ++this.speakToken;
     speechSynthesis.cancel(); // clear any queue — one voice, one line at a time

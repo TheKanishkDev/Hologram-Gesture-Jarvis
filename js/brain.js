@@ -1,81 +1,146 @@
-// Conversational brain for the human avatar. Commands are handled in
-// main.js first; everything else lands here so sir can simply TALK to
-// Jarvis. Primary: Pollinations free text API (no key, CORS-open),
-// with a short timeout. Fallback: rich local Jarvis-style brain that
-// always answers gracefully — never a dead "command not recognized".
+// Conversational brain — Tony Stark's Jarvis standard (sir, 2026-12-24):
+// calm, witty British butler. Short crisp answers, "sir" at most ONCE
+// per reply and not in every reply, no repeated phrases, no random
+// filler, answers the actual question. Commands are handled in main.js
+// first; only clear speech addressed to Jarvis (or a follow-up inside
+// an active conversation) ever reaches here — see intent.js gating.
+// Primary: Pollinations free text API (no key). Fallback: local brain.
 
-const pick = arr => arr[Math.floor(Math.random() * arr.length)];
+let lastPick = '';
+const pick = arr => {
+  const options = arr.filter(x => x !== lastPick);
+  const chosen = options[Math.floor(Math.random() * options.length)] || arr[0];
+  lastPick = chosen;
+  return chosen;
+};
 const JOKES = [
-  'Why do programmers prefer dark mode, sir? Because light attracts bugs.',
-  'I told my computer I needed a break, sir. Now it will not stop sending me KitKat ads.',
-  'There are only ten kinds of people, sir — those who understand binary and those who do not.',
-  'Why did the developer go broke, sir? He used up all his cache.',
+  'Why do programmers prefer dark mode? Because light attracts bugs.',
+  'I told my computer I needed a break. Now it will not stop sending me KitKat ads.',
+  'There are only ten kinds of people — those who understand binary, and those who do not.',
+  'Why did the developer go broke? He used up all his cache.',
 ];
 const MOTIVATION = [
-  'Sir, you built SoulSync and Quorum from scratch and cleared two Google interview rounds. That is not luck, that is proof. Keep going.',
-  'Rejections are data, sir, not verdicts. Every one of them made the next version of you stronger.',
-  'One focused hour today beats ten distracted hours tomorrow, sir. I am right here with you.',
+  'You built SoulSync and Quorum from scratch and cleared two Google interview rounds. That is not luck, that is proof. Keep going.',
+  'Rejections are data, not verdicts. Every one made the next version of you stronger.',
+  'One focused hour today beats ten distracted hours tomorrow. I am right here with you.',
 ];
 
+/* Polish EVERY spoken line (brain replies and system lines alike):
+   - "sir" at most once; dropped entirely if the previous reply used it
+   - max two sentences, ~30 words — crisp, never a lecture
+   - repeated sentences / phrases removed, markdown stripped
+   The exact greeting "Welcome back, sir. All systems are online."
+   passes through unchanged (one "sir", two short sentences). */
+export function polishSpeech(text, previous = '') {
+  let t = String(text || '').replace(/[*_`#>]/g, '').replace(/\s+/g, ' ').trim();
+  if (!t) return t;
+  // Dedupe repeated sentences.
+  const seen = new Set();
+  t = t.split(/(?<=[.!?])\s+/).filter(part => {
+    const key = part.toLowerCase().replace(/[^a-z0-9 ]/g, '').trim();
+    if (!key || seen.has(key)) return false;
+    seen.add(key); return true;
+  }).join(' ');
+  // "sir" once at most; alternate replies go without it entirely.
+  const prevHadSir = /\bsir\b/i.test(previous);
+  let sirUsed = false;
+  t = t.replace(/,?\s*\bsir\b([,.!?])?/gi, (m, punct) => {
+    if (!sirUsed && !prevHadSir) { sirUsed = true; return m; }
+    return punct && punct !== ',' ? punct : '';
+  }).replace(/\s+([,.!?])/g, '$1').replace(/\s+/g, ' ').trim();
+  t = t.replace(/^sir[,.]\s*/i, prevHadSir ? '' : 'Sir, ');
+  // Cap length: two sentences, then a word ceiling with a clean stop.
+  const sentences = t.split(/(?<=[.!?])\s+/).filter(Boolean);
+  if (sentences.length > 2) t = sentences.slice(0, 2).join(' ');
+  const words = t.split(' ');
+  if (words.length > 32) {
+    t = words.slice(0, 32).join(' ').replace(/[,;:]?\s*\S*$/, '') + '.';
+  }
+  if (t && !/[.!?]$/.test(t)) t += '.';
+  return t.charAt(0).toUpperCase() + t.slice(1);
+}
+
+export function isRepeatReply(text, recent = []) {
+  const norm = x => String(x || '').toLowerCase()
+    .replace(/[^a-z0-9 ]/g, '').replace(/\s+/g, ' ').trim();
+  const t = norm(text);
+  if (!t) return true;
+  return recent.some(r => {
+    const o = norm(r);
+    return o === t || (t.length > 24 && (o.includes(t) || t.includes(o)));
+  });
+}
+
 export function localReply(cmd) {
-  const c = cmd.toLowerCase();
+  const c = String(cmd || '').toLowerCase().replace(/^jarvis[, ]*/, '');
   if (/^(hi|hello|hey|namaste|good (morning|evening|afternoon))\b/.test(c))
-    return pick(['Good evening, sir. Always a pleasure.',
-      'Hello, sir. How may I assist you this evening?',
-      'Namaste, sir. I am listening.']);
+    return pick(['Good evening. Always a pleasure.',
+      'Hello. How may I assist?',
+      'Namaste. I am listening.']);
   if (/how are you|kaise ho|kaisa hai|how do you feel/.test(c))
-    return pick(['All systems running beautifully, sir. More importantly — how are you?',
-      'Splendid, sir. Fully charged and at your command.']);
+    return pick(['All systems running beautifully. More importantly — how are you?',
+      'Splendid. Fully charged and at your command.']);
   if (/your name|who are you|tum kaun|aap kaun/.test(c))
-    return 'I am Jarvis, sir — your hologram interface, modelled on the finest butler in fiction and built by you.';
-  if (/what can you do|kya kar sakte|help me|your features/.test(c))
-    return 'I can open your apps, switch holograms, show the weather, and simply talk, sir. Try saying open mail, show me the weather, or swipe your open hand to change holograms.';
+    return 'Jarvis — your hologram interface, modelled on the finest butler in fiction, and built by you.';
+  if (/what can you do|kya kar sakte|your features/.test(c))
+    return 'Apps, holograms, weather, music, timers, notes, live status — and conversation. Say "open mail", or simply talk.';
   if (/joke|funny|hasao/.test(c)) return pick(JOKES);
-  if (/motivat|tired|thak|give up|demotivat|sad|depress|haar/.test(c)) return pick(MOTIVATION);
+  if (/motivat|tired|thak|give up|demotivat|sad|depress|haar/.test(c))
+    return pick(MOTIVATION);
   if (/soulsync|soul sync/.test(c))
-    return 'SoulSync is your live AI matrimonial platform, sir — Spring Boot, React and Gemini, with real-time requests, privacy controls and that cinematic swipe deck. Your flagship.';
+    return 'SoulSync — your live AI matrimonial platform. Spring Boot, React and Gemini, real-time requests, cinematic swipe deck. Your flagship.';
   if (/quorum|raft/.test(c))
-    return 'Quorum is your distributed consensus lab, sir — five Raft nodes, leader election, replication and partitions, all visible live. Interviewers love seeing it work.';
+    return 'Quorum — five Raft nodes, leader election, replication and partitions, all visible live. Interviewers love seeing it work.';
   if (/google|apprentice|interview/.test(c))
-    return 'You cleared both technical rounds for the Google apprenticeship, sir, and your documents are with Monika. The result is awaited — and I am watching your mail for it.';
+    return 'Both technical rounds cleared, documents with Monika, result awaited. I am watching your mail for it.';
   if (/thank|shukriya|dhanyavaad/.test(c))
-    return pick(['Always, sir.', 'My pleasure, sir.', 'Anytime, sir. That is what I am here for.']);
+    return pick(['Always.', 'My pleasure.', 'Anytime. That is what I am here for.']);
   if (/bye|good ?night|see you|alvida/.test(c))
-    return 'Good night, sir. Rest well — I will keep the systems warm.';
-  if (/love you|best|amazing|great job|awesome|cool/.test(c))
-    return 'You are too kind, sir. I merely reflect the quality of my creator.';
+    return 'Good night. Rest well — I will keep the systems warm.';
+  if (/love you|amazing|great job|awesome/.test(c))
+    return 'You are too kind. I merely reflect the quality of my creator.';
   if (/who made you|kisne banaya|your creator/.test(c))
-    return 'You did, sir — Kanishk Gupta. I am rather proud of that.';
+    return 'You did — Kanishk Gupta. I am rather proud of that.';
   if (/hungry|khana|food|eat/.test(c))
-    return 'I would offer to cook, sir, but my hands are made of particles. Shall I open WhatsApp so you can order in?';
+    return 'I would offer to cook, but my hands are made of particles. Shall I open WhatsApp so you can order in?';
   if (/bored|bore/.test(c))
-    return 'Then let us fix that, sir. Say show me the weather, swipe through the holograms, or ask me for a joke.';
-  if (/sing|song|music/.test(c))
-    return 'My singing voice is still in beta, sir. Say open Spotify and I shall put on something proper.';
+    return 'Then let us fix that. Weather, a hologram swipe, music — or a joke. Your call.';
+  if (/sing/.test(c))
+    return 'My singing voice is still in beta. Say "play music" and I shall put on something proper.';
   if (/^(yes|yeah|haan|ok|okay|sure|theek hai)\b/.test(c))
-    return pick(['Very good, sir.', 'As you wish, sir.', 'Consider it noted, sir.']);
-  if (/^(no|nahi|nope)\b/.test(c)) return 'Understood, sir. Standing by.';
+    return pick(['Very good.', 'As you wish.', 'Consider it noted.']);
+  if (/^(no|nahi|nope)\b/.test(c)) return 'Understood. Standing by.';
+  if (/\b(time|baja|baje)\b/.test(c))
+    return `It is ${new Date().toLocaleTimeString('en-IN',
+      { hour: 'numeric', minute: '2-digit', hour12: true })}.`;
+  if (/\b(date|day|tarikh)\b/.test(c))
+    return `Today is ${new Date().toLocaleDateString('en-IN',
+      { weekday: 'long', day: 'numeric', month: 'long' })}.`;
   if (/why|kyun/.test(c))
-    return 'A fair question, sir. Tell me a little more and I shall reason it through with you.';
+    return 'A fair question. Give me a little more, and I shall reason it through with you.';
   if (/\?$/.test(c.trim()) || /^(what|when|where|which|kya|kab|kahan)/.test(c))
-    return 'Good question, sir. My local knowledge is limited here — ask me about your projects, the weather, or say open Chrome and we shall look it up together.';
+    return 'Good question. My local knowledge is limited there — ask about your projects, or say "open Chrome" and we shall look it up together.';
   return pick([
-    'I hear you, sir. Tell me more — I am listening.',
-    'Interesting, sir. Go on.',
-    'Noted, sir. What would you like to do next — open an app, see the weather, or just talk?',
+    'I hear you. Tell me more.',
+    'Interesting. Go on.',
+    'Noted. What next — an app, the weather, or simply talk?',
   ]);
 }
 
-const SYSTEM = 'You are Jarvis, a calm British AI butler hologram talking with your creator, ' +
-  'whom you always address as "sir". Reply in ONE short crisp spoken sentence, maximum 20 words, warm and witty, ' +
-  'mostly English with an occasional Hindi word if he uses Hindi. No lists, no markdown. ' +
-  'Context: sir is Kanishk Gupta, a Java/Spring Boot developer who built SoulSync (AI matrimonial app) ' +
-  'and Quorum (Raft consensus lab), awaiting Google apprenticeship result after two interview rounds. ' +
-  'He is speaking to you by voice through a hologram interface.';
+const SYSTEM = 'You are Jarvis, Tony Stark\'s calm, witty British AI butler, speaking by voice ' +
+  'with your creator Kanishk Gupta through a hologram interface. Rules, strictly: ' +
+  'answer the actual question directly; ONE or two short crisp sentences, under 28 words; ' +
+  'say "sir" at most once and usually not at all — never repeat it; no filler, no lists, ' +
+  'no markdown, no repeating his words back; dry wit is welcome, childish enthusiasm is not; ' +
+  'mirror his language — mostly English, light Hinglish only if he uses Hindi words. ' +
+  'Context: Java/Spring Boot developer; built SoulSync (AI matrimonial app) and Quorum ' +
+  '(Raft consensus lab); cleared two Google apprenticeship interview rounds, result awaited; ' +
+  'this hologram has gesture app cards, six hologram models, weather, music, timers, notes.';
 
-export async function converse(cmd, history = []) {
-  const context = history.slice(-4).join('\n');
-  const prompt = `${SYSTEM}\n${context ? 'Recent conversation:\n' + context + '\n' : ''}Sir says: "${cmd}"\nJarvis replies:`;
+export async function converse(cmd, history = [], recentReplies = []) {
+  const context = history.slice(-6).join('\n');
+  const prompt = `${SYSTEM}\n${context ? 'Recent conversation:\n' + context + '\n' : ''}` +
+    `He says: "${cmd}"\nJarvis replies:`;
   try {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), 7000);
@@ -83,10 +148,14 @@ export async function converse(cmd, history = []) {
       { signal: ctrl.signal });
     clearTimeout(timer);
     if (!r.ok) throw new Error(`brain ${r.status}`);
-    const text = (await r.text()).trim().replace(/\s+/g, ' ');
-    if (text && text.length < 600 && !/error|<!doctype/i.test(text)) return text;
-    throw new Error('empty brain reply');
+    const raw = (await r.text()).trim().replace(/\s+/g, ' ')
+      .replace(/^jarvis\s*:\s*/i, '').replace(/^["']|["']$/g, '');
+    const reply = polishSpeech(raw, recentReplies[recentReplies.length - 1] || '');
+    if (reply && reply.length < 400 && !/error|<!doctype/i.test(reply) &&
+        !isRepeatReply(reply, recentReplies)) return reply;
+    throw new Error('empty or repeated brain reply');
   } catch {
-    return localReply(cmd);          // graceful local fallback, always answers
+    return polishSpeech(localReply(cmd),
+      recentReplies[recentReplies.length - 1] || '');
   }
 }

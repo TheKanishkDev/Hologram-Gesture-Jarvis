@@ -111,7 +111,7 @@ export class GestureEngine {
     const links = [[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],
       [9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]];
     for (const lm of hands) {
-      ctx.strokeStyle = 'rgba(56,225,255,.75)'; ctx.lineWidth = 2;
+      ctx.strokeStyle = 'rgba(255,150,70,.8)'; ctx.lineWidth = 2;
       ctx.beginPath();
       for (const [a, b] of links) {
         ctx.moveTo((1 - lm[a].x) * overlay.width, lm[a].y * overlay.height);

@@ -1,7 +1,11 @@
 import * as THREE from 'three';
 
-export const CYAN = 0x38e1ff, TEAL = 0x2ee6c8, GOLD = 0xffd166,
-             VIOLET = 0x9d7bff, CORAL = 0xff7a6b, BLUE = 0x3d7bff;
+/* Reddish-golden ember palette (sir, 2026-12-24): molten gold, ember
+   orange, deep red, rose — blended mesh, never plain blue. Names kept
+   for call-site stability; CYAN is now the ember primary. The reactor
+   core keeps a small icy centre as its one cool accent. */
+export const CYAN = 0xff8a3c, TEAL = 0xffc46b, GOLD = 0xffd166,
+             VIOLET = 0xff5a7a, CORAL = 0xff6b5a, BLUE = 0xc22e2e;
 
 /* Shared-material cache: the suit alone had 126 unique materials.
    Static hologram parts share by (kind,color,opacity); parts whose
@@ -70,7 +74,7 @@ function mergeStatic(root, keep = new Set()) {
 
 function arcReactor() {
   const g = new THREE.Group(), spin = [];
-  const core = solid(new THREE.SphereGeometry(0.42, 24, 18), 0xbdf3ff, 0.95);
+  const core = solid(new THREE.SphereGeometry(0.42, 24, 18), 0xffd9a0, 0.88);
   const coreGlow = solid(new THREE.SphereGeometry(0.58, 20, 14), CYAN, 0.16);
   g.add(core, coreGlow); spin.push({ o: coreGlow, axis: 'y', speed: 0.4 });
   [[1.05, CYAN, 'x', 0.55], [1.3, TEAL, 'y', -0.4], [1.55, GOLD, 'z', 0.3],
@@ -140,7 +144,7 @@ function earthGlobe() {
 /* Premium Iron Suit — sculpted Mark VII hologram: gold faceplate with
    angular glowing eyes, red helmet shell, layered pauldrons, chest
    reactor with rings, pec/abs plating, gold panel lines, repulsor
-   palms, particle dust. Blended red/gold/cyan hologram mesh. */
+   palms, particle dust. Blended red/gold/ember hologram mesh. */
 function ironSuit() {
   const g = new THREE.Group(), spin = [], parts = [];
   const RED = 0xff3b30, DEEP = 0xb81f2d;
@@ -459,9 +463,9 @@ function humanAvatar() {
   let seed = 1234567;
   const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   const pos = [], col = [];
-  const cDeep = new THREE.Color(0x0e7ea8), cCyan = new THREE.Color(CYAN),
+  const cDeep = new THREE.Color(0xa8321f), cCyan = new THREE.Color(CYAN),
         cTeal = new THREE.Color(TEAL), cGold = new THREE.Color(GOLD),
-        cViolet = new THREE.Color(VIOLET), cWhite = new THREE.Color(0xeafcff),
+        cViolet = new THREE.Color(VIOLET), cWhite = new THREE.Color(0xfff0d6),
         tmp = new THREE.Color();
   let sink = null;
   const push = (x, y, z, tone = 0) => {
@@ -598,7 +602,7 @@ function humanAvatar() {
   const body = new THREE.Points(geo, bodyMat);
   g.add(body);
   /* faint inner volume — silhouette reads solid, cinematic */
-  const shellMat = new THREE.MeshBasicMaterial({ color: 0x0a4a66, transparent: true,
+  const shellMat = new THREE.MeshBasicMaterial({ color: 0x5c1a10, transparent: true,
     opacity: 0.07, depthWrite: false, blending: THREE.AdditiveBlending });
   const headShell = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 18), shellMat);
   headShell.scale.set(0.345, 0.47, 0.37); headShell.position.y = 1.54; g.add(headShell);
@@ -646,7 +650,7 @@ function humanAvatar() {
   const mouth = new THREE.Group();
   mouth.position.set(0, 1.255, 0.315);
   const upperLip = lipPoints(1, GOLD), lowerLip = lipPoints(-1, TEAL);
-  const mouthCavity = solid(new THREE.SphereGeometry(1, 16, 12), 0x02141c, 0.92);
+  const mouthCavity = solid(new THREE.SphereGeometry(1, 16, 12), 0x1c0505, 0.92);
   mouthCavity.scale.set(0.068, 0.004, 0.02); mouthCavity.position.z = -0.012;
   const mouthGlow = solid(new THREE.SphereGeometry(1, 16, 12), GOLD, 0.0, false);
   mouthGlow.scale.set(0.08, 0.018, 0.02);

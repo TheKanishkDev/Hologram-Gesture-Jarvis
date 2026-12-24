@@ -2,6 +2,8 @@
 // sir's COMPLETE utterance clearly means it. A target word merely mentioned
 // in a sentence ("human", "mail", "weather") is NEVER a command by itself —
 // that misfire is why the human avatar used to appear uninvited.
+import { parseDuration } from './utilities.js';
+
 // Returns { kind, target?, label?, clear, confirmLabel? } where kind is one
 // of: open-app, model, weather, close-weather, expand, exit-expand,
 // show-cards, close, open-expanded, next, previous, explode, fullscreen,
@@ -76,6 +78,43 @@ export function analyzeIntent(raw, { apps = [], models = [], confidence = 1 } = 
     return finish({ kind: 'music-show', clear: true, confirmLabel: 'show the music player' });
   if (/\b(hide|close|dismiss)\b.*\b(music|player)\b/.test(cmd))
     return finish({ kind: 'music-hide', clear: true });
+  // --- useful utilities: timer / reminder, notes, live status ---
+  if (/\b(cancel|stop|band|clear|dismiss|hide)\b.*\b(timer|reminder)\b/.test(cmd) ||
+      /\b(timer|reminder)\b.*\b(cancel|stop|band|off)\b/.test(cmd))
+    return finish({ kind: 'timer-cancel', clear: true });
+  if (/\b(pause|resume|continue|roko|chalu)\b.*\b(timer|reminder)\b/.test(cmd) ||
+      /\b(timer|reminder)\b.*\b(pause|resume)\b/.test(cmd))
+    return finish({ kind: 'timer-pause', clear: true });
+  const remind = cmd.match(/\bremind me\b(?:\s+in\s+.+?)?(?:\s+to\s+(.+))?$/);
+  if (/\b(timer|reminder|remind me)\b/.test(cmd)) {
+    const seconds = parseDuration(cmd);
+    if (seconds)
+      return finish({ kind: 'timer-set', clear: true, seconds,
+        label: (remind?.[1] || '').trim() || null,
+        confirmLabel: 'set that timer' });
+    if (/\b(set|start|lagao)\b.*\b(timer|reminder)\b/.test(cmd) ||
+        /\bremind me\b/.test(cmd))
+      return finish({ kind: 'timer-ask', clear: true });
+  }
+  const noteMatch = String(raw || '').match(
+    /\b(?:note this|note down|make a note|take a note|yaad rakho)[:\s]+(.+)$/i);
+  if (noteMatch && noteMatch[1].trim())
+    return finish({ kind: 'note-add', clear: true,
+      text: noteMatch[1].trim(), confirmLabel: 'save that note' });
+  if (/\b(clear|delete|remove|erase)\b.*\b(all\s+)?notes?\b/.test(cmd))
+    return finish({ kind: 'notes-clear', clear: true,
+      confirmLabel: 'clear all your notes' });
+  if (/\b(show|open|read|dikhao)\b.*\bnotes?\b/.test(cmd) || cmd === 'notes')
+    return finish({ kind: 'notes-show', clear: true });
+  if (/\b(hide|close|dismiss)\b.*\bnotes?\b/.test(cmd))
+    return finish({ kind: 'notes-hide', clear: true });
+  if (/\b(hide|close|dismiss)\b.*\b(status|health)\b/.test(cmd))
+    return finish({ kind: 'status-hide', clear: true });
+  if (/\b(show|check|what|how|dikhao)\b.*\b(status|health)\b/.test(cmd) ||
+      /\b(soulsync|quorum|system|apps?)\b.*\b(status|online|up|down|health)\b/.test(cmd) ||
+      cmd === 'status')
+    return finish({ kind: 'status-show', clear: true,
+      confirmLabel: 'check SoulSync and Quorum status' });
   if (/^(back|close|shrink|normal|show cards|exit|band karo|go back)$/.test(cmd) ||
       /\b(show|bring back) (the )?cards\b/.test(cmd) ||
       /\b(normal mode|show everything)\b/.test(cmd))
@@ -152,12 +191,15 @@ export function analyzeIntent(raw, { apps = [], models = [], confidence = 1 } = 
   if (/^(hello|hi|wake up)$/.test(cmd) && addressed) return { kind: 'greet', clear: true };
   if (/^(help|show help|gesture guide)$/.test(cmd)) return { kind: 'help', clear: true };
 
-  // --- conversation vs background noise ---
+  // --- conversation vs background noise (strict gating, sir 2026-12-24) ---
   // Short unknown fragments are noise — never act, never reply.
   if (words.length < 3) return { kind: 'ignore', clear: false };
-  const question = /^(what|why|how|when|where|who|which|can|could|do|does|is|are|kya|kaise|kyun|kab|kaun)\b/.test(cmd);
-  if (addressed || question) return { kind: 'converse', clear: true };
-  // Long unaddressed speech is probably the room/TV, not sir commanding.
-  // main.js still converses freely in clean human mode.
+  // Poorly heard free speech is background until proven otherwise.
+  if (lowConf && !addressed) return { kind: 'ignore', clear: false };
+  // Only speech ADDRESSED to Jarvis starts a conversation. Unaddressed
+  // speech (room, TV, other people) is 'converse-maybe': main.js answers
+  // it ONLY inside an active conversation window or clean human mode,
+  // never out of nowhere — no random reactions.
+  if (addressed) return { kind: 'converse', clear: true };
   return { kind: 'converse-maybe', clear: false };
 }

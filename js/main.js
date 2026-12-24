@@ -10,6 +10,9 @@ import { AppWindowManager } from './app-window.js';
 import { suitUpPose, suitUpLevels, SUIT_UP_DURATION } from './suit-up.js';
 import { MUSIC_PLAYLIST, SPOTIFY_API_SRC, formatTrackTime,
          musicStateLabel, musicCommandRoute } from './music.js';
+import { formatCountdown, describeDuration, loadNotes, saveNotes,
+         addNote, HEALTH_TARGETS, classifyHealth, healthSummary }
+  from './utilities.js';
 
 const $ = id => document.getElementById(id);
 /* Floating app cards (NEXUS ring). x/y = centre % of viewport. */
@@ -23,22 +26,22 @@ const APPS = [
   { id:'youtube', name:'YouTube', icon:'▶', accent:'#ff5a5a', x:69.3, y:23.5, depth:.85,
     status:'Videos · channel', url:'https://www.youtube.com', voice:['youtube','you tube','u tube','youtub'],
     desc:'YouTube, sir — your channel, demos and everything you watch.' },
-  { id:'whatsapp', name:'WhatsApp', icon:'☎', accent:'#2ee6c8', x:24.6, y:41.6, depth:1,
+  { id:'whatsapp', name:'WhatsApp', icon:'☎', accent:'#ffb35c', x:24.6, y:41.6, depth:1,
     status:'Chats · web', url:'https://web.whatsapp.com', voice:['whatsapp','whats app'],
     desc:'WhatsApp Web, sir — your chats on the big screen.' },
   { id:'soulsync', name:'SoulSync', icon:'♥', accent:'#ff8fc7', x:75.4, y:41.6, depth:1,
     status:'Live · AI platform', url:'https://soul-sync-ai-ten.vercel.app', voice:['soulsync','soul sync','soul sink','sole sync'],
     desc:'SoulSync, sir — your live AI matrimonial platform.' },
-  { id:'quorum', name:'Quorum', icon:'⬡', accent:'#9d7bff', x:26.6, y:62.5, depth:.9,
+  { id:'quorum', name:'Quorum', icon:'⬡', accent:'#ff5a7a', x:26.6, y:62.5, depth:.9,
     status:'Live · Raft lab', url:'https://quorum-frontend-sand.vercel.app', voice:['quorum','forum','quorum lab'],
     desc:'Quorum, sir — five nodes, one replicated log. Your distributed consensus lab.' },
-  { id:'github', name:'GitHub', icon:'⌘', accent:'#dff6ff', x:73.4, y:62.5, depth:.9,
+  { id:'github', name:'GitHub', icon:'⌘', accent:'#ffe3b3', x:73.4, y:62.5, depth:.9,
     status:'Code · repos', url:'https://github.com/TheKanishkDev', voice:['github','git hub','get hub'],
     desc:'GitHub, sir — your repositories and code.' },
-  { id:'linkedin', name:'LinkedIn', icon:'in', accent:'#38e1ff', x:40.8, y:76, depth:.7,
+  { id:'linkedin', name:'LinkedIn', icon:'in', accent:'#ffc46b', x:40.8, y:76, depth:.7,
     status:'Profile · network', url:'https://www.linkedin.com/in/kanishkagupta1609/', voice:['linkedin','linked in','link din'],
     desc:'LinkedIn, sir — your profile and professional network.' },
-  { id:'spotify', name:'Spotify', icon:'♫', accent:'#7dff8a', x:59.2, y:76, depth:.7,
+  { id:'spotify', name:'Spotify', icon:'♫', accent:'#a8e063', x:59.2, y:76, depth:.7,
     status:'Music · playlists', url:'https://open.spotify.com', voice:['spotify','spotty fy','spot if i'],
     desc:'Spotify, sir — your music and playlists.' },
 ];
@@ -46,7 +49,7 @@ const APPS = [
 /* ---------- renderer (smoothness: capped DPR + adaptive quality) ---------- */
 const renderer = new THREE.WebGLRenderer({ canvas: $('scene'), antialias: true,
   alpha: false, powerPreference: 'high-performance', stencil: false });
-renderer.setClearColor(0x02070d);
+renderer.setClearColor(0x0d0305);
 /* DPR 1.5 at 1080p = 2880x1620 of transparent wireframe overdraw —
    the single biggest fill cost. 1.25 looks the same on a hologram
    and renders ~30% fewer pixels; adaptive tiers below go lower
@@ -55,7 +58,7 @@ const DPR_TIERS = [Math.min(devicePixelRatio || 1, 1.25), 1, 0.85, 0.7];
 let dprTier = 0, pixelRatio = DPR_TIERS[0];
 renderer.setPixelRatio(pixelRatio);
 const scene = new THREE.Scene();
-scene.fog = new THREE.FogExp2(0x02070d, 0.045);
+scene.fog = new THREE.FogExp2(0x0d0305, 0.045);
 const camera = new THREE.PerspectiveCamera(48, 1, 0.1, 100);
 camera.position.set(0, 0.15, 7.4);
 
@@ -328,7 +331,7 @@ function openApp(label, url) {
   const app = APPS.find(a => a.url === url);
   const veil = document.createElement('div');
   veil.id = 'app-transition';
-  veil.style.setProperty('--accent', app?.accent || '#38e1ff');
+  veil.style.setProperty('--accent', app?.accent || '#ff8a3c');
   veil.innerHTML = `<div class="at-icon">${app?.icon || '◎'}</div>
     <div class="at-name">${label.toUpperCase()}</div>
     <div class="at-sub">OPENING IN APP TAB · JARVIS STAYS HERE</div>
@@ -500,9 +503,12 @@ const voice = new VoiceEngine({
    Ambiguous hearing asks sir first; fragments/background do nothing.
    The human avatar appears ONLY on an explicit "switch to human". */
 let pendingIntent = null, pendingAt = 0;
+let lastInteractionAt = 0;  // active-conversation window for follow-ups
 function executeIntent(intent, raw) {
   switch (intent.kind) {
     case 'back':
+      if (statusVisible) return hideStatus(true);
+      if (notesVisible) return hideNotes(true);
       if (expandMode) return exitExpand(true);
       if (cleanMode) return exitClean(true);
       if (expandedCard !== null) return closeCard(true);
@@ -512,6 +518,8 @@ function executeIntent(intent, raw) {
     case 'close-weather': return closeWeather(true);
     case 'weather': return showWeather();
     case 'close':
+      if (statusVisible) return hideStatus(true);
+      if (notesVisible) return hideNotes(true);
       if (weatherOpen) return closeWeather(true);
       if (expandedCard !== null) return closeCard(true);
       if (music.visible) return hideMusic(true);
@@ -535,6 +543,17 @@ function executeIntent(intent, raw) {
       `Your ${MUSIC_PLAYLIST.name} playlist, sir. Say play music.`);
     case 'music-hide': return hideMusic(true);
     case 'music-next': return nextSong();
+    case 'timer-set': return startTimer(intent.seconds, intent.label);
+    case 'timer-cancel': return cancelTimer(true);
+    case 'timer-pause': return toggleTimerPause(true);
+    case 'timer-ask': return voice.speak(
+      'For how long, sir? Say, set timer five minutes.');
+    case 'note-add': return addVoiceNote(intent.text);
+    case 'notes-show': return showNotes(true);
+    case 'notes-hide': return hideNotes(true);
+    case 'notes-clear': return clearNotes(true);
+    case 'status-show': return showStatus(true);
+    case 'status-hide': return hideStatus(true);
     case 'fullscreen': return toggleFullscreen();
     case 'reset': return resetView(true);
     case 'time': return voice.speak(`It is ${new Date().toLocaleTimeString('en-IN',
@@ -546,9 +565,11 @@ function executeIntent(intent, raw) {
     case 'help': return $('help').showModal();
     case 'converse': return talkToJarvis(raw);
     case 'converse-maybe':
-      // Free conversation in human mode; elsewhere unaddressed long speech
-      // is treated as room background and does nothing.
-      if (cleanMode) return talkToJarvis(raw);
+      // Unaddressed speech is room background UNLESS sir is already in
+      // conversation with Jarvis (follow-up window) or in clean human
+      // mode. No random reactions to the room/TV/other people.
+      if (cleanMode || Date.now() - lastInteractionAt < 45000)
+        return talkToJarvis(raw);
       return;
     default: return;   // ignore: fragments and noise never act
   }
@@ -576,19 +597,24 @@ function handleCommand(raw, meta = {}) {
     return voice.speak('Sir, I did not catch that clearly. Please say it again.');
   }
   pendingIntent = null;
+  if (intent.kind !== 'ignore') lastInteractionAt = Date.now();
   executeIntent(intent, raw);
 }
 
 const chatHistory = [];
+const recentReplies = [];
 let thinking = false;
 async function talkToJarvis(text) {
   if (thinking) return;
   thinking = true;
   $('transcript').textContent = 'Jarvis is thinking…';
   try {
-    const reply = await converse(text, chatHistory);
+    const reply = await converse(text, chatHistory, recentReplies);
     chatHistory.push(`Sir: ${text}`, `Jarvis: ${reply}`);
-    if (chatHistory.length > 8) chatHistory.splice(0, chatHistory.length - 8);
+    if (chatHistory.length > 12) chatHistory.splice(0, chatHistory.length - 12);
+    recentReplies.push(reply);
+    if (recentReplies.length > 4) recentReplies.shift();
+    lastInteractionAt = Date.now();
     $('transcript').textContent = reply;
     voice.speak(reply);
   } finally { thinking = false; }
@@ -1064,6 +1090,232 @@ function nextSong() {
     'Next song: opening Spotify in its own tab (embed has no next control).';
   openApp('Spotify', MUSIC_PLAYLIST.url);
 }
+
+/* ---------- useful utilities: timer, notes, live status ---------- */
+function updateUtilLayout() {
+  document.body.classList.toggle('util-open',
+    !$('timer-card').hidden || !$('notes-stack').hidden);
+  document.body.classList.toggle('status-open', !$('status-card').hidden);
+}
+const timer = { active: false, paused: false, endsAt: 0, total: 0,
+                remaining: 0, label: null, tick: null };
+function renderTimer() {
+  const left = timer.paused ? timer.remaining
+    : Math.max(0, (timer.endsAt - Date.now()) / 1000);
+  $('timer-time').textContent = formatCountdown(left);
+  $('timer-label').textContent = timer.label
+    ? timer.label.toUpperCase() : 'TIMER';
+  const frac = timer.total ? Math.min(1, left / timer.total) : 0;
+  const C = 2 * Math.PI * 52;
+  const ring = $('timer-progress');
+  ring.style.strokeDasharray = String(C);
+  ring.style.strokeDashoffset = String(C * (1 - frac));
+  $('timer-pause').textContent = timer.paused ? 'RESUME' : 'PAUSE';
+  $('btn-timer').classList.toggle('active', timer.active);
+}
+function timerAlarm() {
+  timer.active = false; clearInterval(timer.tick);
+  $('timer-card').classList.add('ringing');
+  $('timer-time').textContent = '0:00';
+  try {  // gentle two-tone chime; voice line below is the real alarm
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    [880, 1174].forEach((f, i) => {
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.frequency.value = f; o.type = 'sine';
+      g.gain.setValueAtTime(0.0001, ctx.currentTime + i * 0.35);
+      g.gain.exponentialRampToValueAtTime(0.12, ctx.currentTime + i * 0.35 + 0.03);
+      g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + i * 0.35 + 0.32);
+      o.connect(g).connect(ctx.destination);
+      o.start(ctx.currentTime + i * 0.35); o.stop(ctx.currentTime + i * 0.35 + 0.35);
+    });
+  } catch { /* chime optional */ }
+  voice.speak(timer.label
+    ? `Sir, time is up. Reminder: ${timer.label}.`
+    : 'Sir, your timer is done.');
+  $('btn-timer').classList.remove('active');
+}
+function startTimer(seconds, label = null, announce = true) {
+  clearInterval(timer.tick);
+  timer.active = true; timer.paused = false;
+  timer.total = seconds; timer.remaining = seconds;
+  timer.endsAt = Date.now() + seconds * 1000;
+  timer.label = label;
+  const card = $('timer-card');
+  card.hidden = false; card.classList.remove('ringing'); updateUtilLayout();
+  renderTimer();
+  timer.tick = setInterval(() => {
+    if (timer.paused) return;
+    if (Date.now() >= timer.endsAt) timerAlarm();
+    else renderTimer();
+  }, 200);
+  if (announce) voice.speak(label
+    ? `Reminder set, sir. In ${describeDuration(seconds)}: ${label}.`
+    : `Timer set for ${describeDuration(seconds)}, sir.`);
+}
+function cancelTimer(announce = false) {
+  if (!timer.active && $('timer-card').hidden) {
+    if (announce) voice.speak('No timer is running, sir.');
+    return;
+  }
+  timer.active = false; clearInterval(timer.tick);
+  $('timer-card').hidden = true; updateUtilLayout();
+  $('timer-card').classList.remove('ringing');
+  $('btn-timer').classList.remove('active');
+  if (announce) voice.speak('Timer cancelled, sir.');
+}
+function toggleTimerPause(announce = false) {
+  if (!timer.active) { if (announce) voice.speak('No timer is running.'); return; }
+  if (timer.paused) {
+    timer.paused = false;
+    timer.endsAt = Date.now() + timer.remaining * 1000;
+    if (announce) voice.speak('Timer resumed.');
+  } else {
+    timer.paused = true;
+    timer.remaining = Math.max(0, (timer.endsAt - Date.now()) / 1000);
+    if (announce) voice.speak('Timer paused.');
+  }
+  renderTimer();
+}
+$('timer-pause').addEventListener('click', () => {
+  if (!timer.active) return;
+  if (timer.paused) {
+    timer.paused = false;
+    timer.endsAt = Date.now() + timer.remaining * 1000;
+  } else {
+    timer.paused = true;
+    timer.remaining = Math.max(0, (timer.endsAt - Date.now()) / 1000);
+  }
+  renderTimer();
+});
+$('timer-cancel').addEventListener('click', () => cancelTimer());
+$('btn-timer').addEventListener('click', () => {
+  if ($('timer-card').hidden) startTimer(300, null, false);
+  else cancelTimer();
+});
+
+let notes = loadNotes(localStorage);
+let notesVisible = false;
+function renderNotes() {
+  const list = $('notes-list');
+  list.innerHTML = '';
+  if (!notes.length) {
+    list.innerHTML = '<p class="note-empty">No notes yet, sir. ' +
+      'Say “note this …” and I will keep it here.</p>';
+    return;
+  }
+  notes.slice(0, 5).forEach(note => {
+    const el = document.createElement('article');
+    el.className = 'note-card';
+    const when = new Date(note.at).toLocaleTimeString('en-IN',
+      { hour: 'numeric', minute: '2-digit', hour12: true });
+    el.innerHTML = '<p></p><div class="note-meta"><span></span>' +
+      '<button type="button" aria-label="Remove note">✕</button></div>';
+    el.querySelector('p').textContent = note.text;
+    el.querySelector('.note-meta span').textContent = when;
+    el.querySelector('button').addEventListener('click', () => {
+      notes = saveNotes(localStorage, notes.filter(n => n.id !== note.id));
+      renderNotes();
+    });
+    list.appendChild(el);
+  });
+  if (notes.length > 5) {
+    const more = document.createElement('p');
+    more.className = 'note-empty';
+    more.textContent = `+ ${notes.length - 5} older note(s) saved`;
+    list.appendChild(more);
+  }
+}
+function showNotes(announce = false) {
+  notesVisible = true;
+  $('notes-stack').hidden = false; updateUtilLayout();
+  $('btn-notes').classList.add('active');
+  renderNotes();
+  if (announce) voice.speak(notes.length
+    ? `Your notes, sir. ${notes.length} saved. Latest: ${notes[0].text}`
+    : 'No notes yet, sir. Say note this, and I will save it.');
+}
+function hideNotes(announce = false) {
+  notesVisible = false;
+  $('notes-stack').hidden = true; updateUtilLayout();
+  $('btn-notes').classList.remove('active');
+  if (announce) voice.speak('Notes hidden, sir. They stay saved.');
+}
+function addVoiceNote(text) {
+  notes = saveNotes(localStorage, addNote(notes, text));
+  showNotes();
+  voice.speak('Noted, sir.');
+}
+function clearNotes(announce = false) {
+  notes = saveNotes(localStorage, []);
+  renderNotes();
+  if (announce) voice.speak('All notes cleared, sir.');
+}
+$('notes-close').addEventListener('click', () => hideNotes());
+$('notes-clear').addEventListener('click', () => clearNotes());
+$('btn-notes').addEventListener('click', () =>
+  notesVisible ? hideNotes() : showNotes());
+
+let statusVisible = false, statusTimer = null, statusChecking = false;
+async function checkHealth(target) {
+  const started = performance.now();
+  const ctrl = new AbortController();
+  const timeout = setTimeout(() => ctrl.abort(), 9000);
+  try {
+    const r = await fetch(target.url,
+      { signal: ctrl.signal, cache: 'no-store' });
+    return { ...target, ...classifyHealth({ ok: r.ok, status: r.status }),
+             latencyMs: performance.now() - started };
+  } catch {
+    try {  // CORS may hide a healthy reply; opaque = reachable, unverified
+      await fetch(target.url, { mode: 'no-cors', cache: 'no-store' });
+      return { ...target, ...classifyHealth({ opaque: true }),
+               latencyMs: performance.now() - started };
+    } catch {
+      return { ...target, ...classifyHealth({ error: true }), latencyMs: null };
+    }
+  } finally { clearTimeout(timeout); }
+}
+async function refreshStatus(announce = false) {
+  if (statusChecking) return;
+  statusChecking = true;
+  const rows = $('status-rows');
+  rows.innerHTML = HEALTH_TARGETS.map(t =>
+    `<div class="status-row"><span class="status-dot checking"></span>` +
+    `<strong>${t.name}</strong><span class="status-state">CHECKING…</span></div>`
+  ).join('');
+  const results = await Promise.all(HEALTH_TARGETS.map(checkHealth));
+  rows.innerHTML = results.map(r =>
+    `<div class="status-row"><span class="status-dot ${r.state}"></span>` +
+    `<strong>${r.name}</strong><span class="status-state">${r.label}` +
+    `${r.latencyMs != null ? ' · ' + Math.round(r.latencyMs) + 'ms' : ''}` +
+    `</span></div>`).join('');
+  $('status-note').textContent = 'Checked ' + new Date().toLocaleTimeString(
+    'en-IN', { hour: 'numeric', minute: '2-digit', second: '2-digit',
+               hour12: true }) + ' · refreshes every 30s while open';
+  statusChecking = false;
+  if (announce && statusVisible) voice.speak(healthSummary(results));
+  return results;
+}
+function showStatus(announce = false) {
+  statusVisible = true;
+  $('status-card').hidden = false; updateUtilLayout();
+  $('btn-status').classList.add('active');
+  refreshStatus(announce);
+  clearInterval(statusTimer);
+  statusTimer = setInterval(() => refreshStatus(false), 30000);
+}
+function hideStatus(announce = false) {
+  statusVisible = false;
+  $('status-card').hidden = true; updateUtilLayout();
+  $('btn-status').classList.remove('active');
+  clearInterval(statusTimer);
+  if (announce) voice.speak('Status hidden, sir.');
+}
+$('status-close').addEventListener('click', () => hideStatus());
+$('status-refresh').addEventListener('click', () => refreshStatus(true));
+$('btn-status').addEventListener('click', () =>
+  statusVisible ? hideStatus() : showStatus(true));
+
 function resetView(announce = false) {
   if (expandMode) exitExpand();
   view.rotY = 0; view.rotX = 0.08; view.targetScale = 1;
@@ -1076,6 +1328,50 @@ function toggleFullscreen() {
     : document.documentElement.requestFullscreen?.();
 }
 $('btn-explode').addEventListener('click', () => toggleExplode());
+/* Hand-only dock: every feature reachable by point + pinch-hold. */
+$('btn-prev').addEventListener('click', () => selectModel(currentIndex - 1, true));
+$('btn-next').addEventListener('click', () => selectModel(currentIndex + 1, true));
+$('btn-weather').addEventListener('click', () =>
+  weatherOpen ? closeWeather(true) : showWeather());
+$('btn-human').addEventListener('click', () => {
+  const humanIdx = MODELS.findIndex(m => m.id === 'human');
+  selectModel(MODELS[currentIndex].id === 'human' ? 0 : humanIdx, true);
+});
+$('btn-back').addEventListener('click', () => executeIntent({ kind: 'back' }, 'back'));
+document.querySelectorAll('#timer-chips button').forEach(b =>
+  b.addEventListener('click', () =>
+    startTimer(parseInt(b.dataset.min) * 60, null, false)));
+/* Hand keyboard: write a note by pinch-holding letters. */
+let handDraft = '';
+const handKeys = $('hand-keys');
+'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'.split('').forEach(ch => {
+  const b = document.createElement('button');
+  b.type = 'button'; b.textContent = ch;
+  b.addEventListener('click', () => {
+    handDraft = (handDraft + ch).slice(0, 120);
+    $('hand-draft').textContent = handDraft || '…';
+  });
+  handKeys.appendChild(b);
+});
+$('notes-hand').addEventListener('click', () => {
+  const kb = $('hand-keyboard');
+  kb.hidden = !kb.hidden;
+});
+$('hand-space').addEventListener('click', () => {
+  handDraft = (handDraft + ' ').slice(0, 120);
+  $('hand-draft').textContent = handDraft || '…';
+});
+$('hand-back').addEventListener('click', () => {
+  handDraft = handDraft.slice(0, -1);
+  $('hand-draft').textContent = handDraft || '…';
+});
+$('hand-save').addEventListener('click', () => {
+  if (!handDraft.trim()) return;
+  notes = saveNotes(localStorage, addNote(notes, handDraft.trim()));
+  handDraft = ''; $('hand-draft').textContent = '…';
+  $('hand-keyboard').hidden = true;
+  renderNotes();
+});
 $('btn-suit-up').addEventListener('click', () => startSuitUp());
 $('btn-music').addEventListener('click', () =>
   music.visible ? hideMusic() : showMusic());
@@ -1177,6 +1473,9 @@ if (params.has('suitup')) {          // audit: freeze suit-up at ?suitup=<sec>
   suitUp.elapsed = suitUp.freeze;
 }
 if (params.has('music')) showMusic();   // audit: music card (no autoplay)
+if (params.has('timer')) startTimer(Math.max(5, parseInt(params.get('timer')) || 300), params.get('label'), false);
+if (params.has('notes')) { if (params.get('notes')) notes = saveNotes(localStorage, addNote(notes, params.get('notes'))); showNotes(); }
+if (params.has('status')) showStatus();
 if (params.has('settled') && current?.update) // audit: skip formation
   for (let i = 0; i < 220; i++)
     current.update(i * 0.05, 0.05, forceSpeak, weatherOpen, 1);
