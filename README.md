@@ -23,15 +23,13 @@ camera/mic work). Opening via `file://` will NOT get camera/mic.
   (PINCH/FIST/OPEN never flicker), sticky card focus with dwell bar,
   cursor trail, always-visible GESTURE GUIDE panel, live status chip
   saying the detected gesture and what happens next
-- Voice/fist "open mail/Chrome/..." opens the PROPER app in ANOTHER tab
-  (Jarvis page stays open) with a smooth cinematic transition. On the
-  INITIALIZE click (and every later real click) primes a spare app tab
-  into a small pool — Gmail/WhatsApp/YouTube sever the handle to their
-  tab (COOP), so each app open consumes one spare and gets its own tab;
-  reopening an app focuses its tab while reachable. Allowing popups for
-  the site once makes fresh opens unlimited. If the pool is empty and
-  popups are disallowed, Jarvis says so, shows one-time allow-popups
-  guidance and pulses the card OPEN button (real click).
+- Voice/fist "open mail/Chrome/..." opens the PROPER app directly in
+  ANOTHER tab via window.open (Jarvis page stays open) with a smooth
+  cinematic transition — no primed app window. Gesture/voice opens
+  rely on popups being allowed for this site once (hinted on the
+  INITIALIZE screen); reopening an app focuses its tab while
+  reachable. If Chrome blocks, Jarvis says so, shows one-time
+  allow-popups guidance and pulses the card OPEN button (real click).
   ASR aliases included (mails/mirror, crome, you tube, soul sink, forum)
 - Pinch-grab-carry cards (Hand-Space pattern from viral Jarvis builds):
   pinch a floating card, carry it through the air, release to drop,
