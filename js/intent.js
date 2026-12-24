@@ -17,7 +17,9 @@ export function analyzeIntent(raw, { apps = [], models = [], confidence = 1 } = 
   let cmd = String(raw || '').toLowerCase().trim().replace(/\s+/g, ' ');
   const addressed = /^jarvis\b/.test(cmd);
   cmd = cmd.replace(/^jarvis[, ]*/, '');
-  if (!cmd) return { kind: 'ignore', clear: false };
+  // Bare "Jarvis" IS the command sir uses most: instant ack, then listen.
+  if (!cmd || /^(suno|sun rahe ho|sun rahe|are you (there|listening)|you there|hello|hi|hey)$/.test(cmd))
+    return { kind: addressed ? 'wake' : 'ignore', clear: addressed };
   const words = cmd.split(' ');
 
   if (/^(yes|yeah|haan|ha|correct|do it|kar do)$/.test(cmd))
@@ -44,7 +46,7 @@ export function analyzeIntent(raw, { apps = [], models = [], confidence = 1 } = 
   const showVerb = /\b(show|switch|change|bring|dikhao|dikha|batao|bata|sunao|suna|dekhna|dekhte|badlo|badal)\b/.test(cmd);
   const desire = /\b(dekhna hai|dekhna|chahiye|karna hai|kar do|kardo|please|plz|zara|ek baar)\b/.test(cmd);
   const questionAbout = /\b(kya hai|kaisa hai|kaisi hai|mein kya|me kya|what is in|what's in|check)\b/.test(cmd);
-  const lowConf = confidence > 0 && confidence < 0.5;
+  const lowConf = confidence > 0 && confidence < 0.32; // Chrome conf is unreliable; only truly poor hearing confirms
 
   const finish = intent => {
     // Heard poorly but looks like a command → confirm with sir, never guess.
