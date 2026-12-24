@@ -5,7 +5,8 @@ import { CITIES, ISS_URL, FLIGHTS_NOTE, subsolarPoint, isDaylight,
   weatherCitiesUrl, parseCityWeather, parseISS, fmtLatLon, searchUrl,
   KEYBOARD_ROWS, typeKey, dragScroll, conditionLabel, pickMarker,
   MARKER_PICK_RADIUS, MARKER_SLOW_RADIUS, hoverSlowFactor,
-  DWELL_MS, dwellProgress } from './live.js';
+  DWELL_MS, dwellProgress, pointedStopFactor, nextPointed,
+  cityLocalTime } from './live.js';
 import { ModeLock } from './mode-lock.js';
 import { ExpandGesture } from './expand-gesture.js';
 import { AppWindowManager, APP_OPEN_ANIMATION_MS } from './app-window.js';
@@ -852,7 +853,15 @@ const gestures = new GestureEngine($('camera'), $('landmarks'), {
     }
     if (MODELS[currentIndex]?.id === 'globe') globeLive()?.setHover(
       hoverLiveMarker?.name || nearMarker?.name || null,
-      hoverSlowFactor(nearMarker?.dist ?? Infinity));
+      pointedStopFactor(nearMarker?.dist ?? Infinity, slowRadius));
+    /* Pointed-city card: ONLY the city under the finger, swapping
+       live as sir points city to city (row hover counts too). */
+    const pointedNow = hoverLiveMarker
+      ? { kind: hoverLiveMarker.kind, name: hoverLiveMarker.name }
+      : rowEl ? (rowEl.id === 'live-iss-btn'
+          ? { kind: 'iss', name: 'ISS' }
+          : { kind: 'city', name: rowEl.dataset.city }) : null;
+    if (pointedNow) setPointed(pointedNow.kind, pointedNow.name);
     const dwellTarget = hoverLiveMarker && !overUI
       ? { kind: hoverLiveMarker.kind, name: hoverLiveMarker.name }
       : rowEl ? (rowEl.id === 'live-iss-btn'
@@ -1504,6 +1513,7 @@ let dragWindow = null, dragScrollEl = null;
 
 let liveRows = [], liveISS = null, selectedLive = null;  // {kind,name}
 let hoverLiveMarker = null, lastHoverLiveMarker = null, lastHoverLiveAt = 0;
+let pointedLive = null;   // {kind,name} city sir is pointing at (card)
 let dwellLiveKey = null, dwellLiveSince = 0, dwellLiveProgress = 0,
     dwellLiveDoneKey = null;
 function showFistProgress(dir, progress) {
@@ -1538,6 +1548,7 @@ async function refreshLive() {
       liveISS = iss;
       globeLive()?.setISS(iss.lat, iss.lon);
       if (selectedLive?.kind === 'iss') { globeLive()?.focus(iss.lat, iss.lon); renderLiveDetail(); }
+      if (pointedLive?.kind === 'iss') renderCityCard();
       if (iss.sun) globeLive()?.setSun(iss.sun.lat, iss.sun.lon);
       $('live-iss-text').textContent =
         `${fmtLatLon(iss.lat, iss.lon)} · ${iss.altKm} km up · ` +
@@ -1560,6 +1571,7 @@ async function refreshLive() {
             `</button>`;
         }).join('');
         if (selectedLive?.kind === 'city') renderLiveDetail();
+        renderCityCard();
       }).catch(() => { $('live-cities').innerHTML =
         '<p class="util-note">Weather feed unreachable right now, sir.</p>'; }),
     Promise.all(HEALTH_TARGETS.map(checkHealth)).then(results => {
@@ -1591,7 +1603,10 @@ function hideLive(announce = false) {
   globeLive()?.setHover(null, 0);
   liveVisible = false; $('live-card').hidden = true;
   $('btn-live').classList.remove('active');
-  clearInterval(liveTimer);
+  /* Pointed-city card stays (sir: time/weather in every state) and
+     its data keeps refreshing even with the LIVE panel closed. */
+  if (!pointedLive) clearInterval(liveTimer);
+  renderCityCard();
   if (announce) announceLine('Live globe hidden, sir.');
 }
 $('btn-live').addEventListener('click', () =>
@@ -1646,6 +1661,7 @@ function selectLive(kind, name, announce = true) {
   const gi = MODELS.findIndex(m => m.id === 'globe');
   if (currentIndex !== gi) selectModel(gi);
   selectedLive = { kind, name };
+  pointedLive = { kind, name }; renderCityCard();
   const live = globeLive();
   if (kind === 'iss') {
     if (liveISS) live?.focus(liveISS.lat, liveISS.lon);
@@ -1664,7 +1680,7 @@ function selectLive(kind, name, announce = true) {
   renderLiveDetail();
 }
 function releaseLive() {
-  selectedLive = null;
+  selectedLive = null; pointedLive = null; renderCityCard();
   globeLive()?.clearFocus(); globeLive()?.setSelected(null);
   document.querySelectorAll('.live-city.selected')
     .forEach(el => el.classList.remove('selected'));
@@ -1690,6 +1706,63 @@ $('live-detail').addEventListener('click', e => {
   else if (act === 'iss-map')
     openApp('ISS tracker', 'https://www.n2yo.com/?s=25544');
 });
+/* Pointed-city card: ONLY the pointed city's weather + live local
+   time. Lives outside #live-card so globe maximize (model-expanded)
+   and apps-minimized (ui-collapsed, only globe) both keep it — big
+   in those states. Swaps instantly as sir points city to city. */
+function ensureLiveData() {
+  if (!liveRows.length && !liveBusy) refreshLive();
+  if (!liveTimer) liveTimer = setInterval(refreshLive, 15000);
+}
+function setPointed(kind, name) {
+  const next = nextPointed(pointedLive, { kind, name });
+  if (pointedLive?.kind === next.kind && pointedLive?.name === next.name)
+    return;
+  pointedLive = next;
+  ensureLiveData();
+  renderCityCard();
+}
+function renderCityCard() {
+  const box = $('city-card'); if (!box) return;
+  if (!pointedLive || MODELS[currentIndex]?.id !== 'globe') {
+    box.hidden = true; return;
+  }
+  box.hidden = false;
+  if (pointedLive.kind === 'iss') {
+    const i = liveISS;
+    box.innerHTML = `<div class="city-card-title">◎ ISS · LIVE</div>` +
+      (i ? `<div class="city-card-time">${fmtLatLon(i.lat, i.lon)}</div>
+        <div class="city-card-big">${i.altKm} km <small>altitude</small></div>
+        <div class="live-detail-grid">
+          <span>SPEED<b>${i.velKmh.toLocaleString('en-IN')} km/h</b></span>
+          <span>VISIBILITY<b>${(i.visibility || '—').toUpperCase()}</b></span></div>`
+       : '<p class="util-note">Locating the station, sir…</p>');
+    return;
+  }
+  const c = liveRows.find(r => r.name === pointedLive.name) ||
+            CITIES.find(r => r.name === pointedLive.name);
+  if (!c) { box.hidden = true; return; }
+  const clock = cityLocalTime(c.timezone) || c.localTime || '—';
+  box.innerHTML =
+    `<div class="city-card-title">◎ ${c.name.toUpperCase()} · ${c.isDay === false ? 'NIGHT' : 'DAYTIME'}</div>` +
+    `<div class="city-card-time" id="city-card-clock">${clock}</div>` +
+    (c.temp == null
+      ? '<p class="util-note">Weather loading, sir…</p>'
+      : `<div class="city-card-big">${c.temp}°C <small>${conditionLabel(c.code)}</small></div>
+        <div class="live-detail-grid">
+          <span>FEELS LIKE<b>${c.feels}°C</b></span>
+          <span>HUMIDITY<b>${c.humidity}%</b></span>
+          <span>WIND<b>${c.wind} km/h</b></span>
+          <span>COORDINATES<b>${fmtLatLon(c.lat, c.lon)}</b></span></div>`);
+}
+/* Ticking local clock on the pointed-city card. */
+setInterval(() => {
+  const el = $('city-card-clock');
+  if (!el || pointedLive?.kind !== 'city') return;
+  const c = liveRows.find(r => r.name === pointedLive.name);
+  const t = cityLocalTime(c?.timezone);
+  if (t) el.textContent = t;
+}, 1000);
 /* Which globe marker is under the fingertip right now (screen px)? */
 function markerAt(x, y, radius = MARKER_PICK_RADIUS, preferName = null) {
   /* NOT gated on liveVisible: city markers render on the globe
@@ -2030,7 +2103,10 @@ addEventListener('pointermove', e => {
   const m = markerAt(e.clientX, e.clientY,
     Math.max(MARKER_SLOW_RADIUS, Math.min(innerWidth, innerHeight) * 0.45));
   if (MODELS[currentIndex]?.id === 'globe') globeLive()?.setHover(m?.name || null,
-    hoverSlowFactor(m?.dist ?? Infinity));
+    pointedStopFactor(m?.dist ?? Infinity,
+      Math.max(MARKER_SLOW_RADIUS, Math.min(innerWidth, innerHeight) * 0.45)));
+  if (m && m.dist <= Math.max(MARKER_PICK_RADIUS,
+      Math.min(innerWidth, innerHeight) * 0.30)) setPointed(m.kind, m.name);
 });
 function frame(now) {
   requestAnimationFrame(frame);

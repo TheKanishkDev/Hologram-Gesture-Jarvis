@@ -387,7 +387,8 @@ function earthGlobe() {
       // Ease spin toward hover target: full stop near a city, full
       // revolve otherwise. Focus (selected city) always holds.
       const target = focusTarget ? 0 : 1 - hoverSlow;
-      spinFactor += (target - spinFactor) * Math.min(1, dt * 5);
+      spinFactor += (target - spinFactor) *
+        Math.min(1, dt * (target < spinFactor ? 14 : 3)); // stop NOW
       if (Math.abs(target - spinFactor) < 0.01) spinFactor = target;
       planetSpin.speed = 0.10 * spinFactor;
       const k = Math.min(1, dt * 3.2);

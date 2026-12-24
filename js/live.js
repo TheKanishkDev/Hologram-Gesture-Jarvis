@@ -177,3 +177,24 @@ export function dwellProgress(since, now, ms = DWELL_MS) {
   if (!since) return 0;
   return Math.max(0, Math.min(1, (now - since) / ms));
 }
+
+/* Pointed-city card (sir, 2026-12-24): pointing at a city shows ONLY
+   that city's weather/time card; pointing at another city swaps it;
+   hand leaving keeps the last pointed city. Globe fully stops while
+   pointing anywhere within the slow radius so the city cannot revolve
+   away under the fingertip. */
+export function pointedStopFactor(dist, slowRadius = MARKER_SLOW_RADIUS) {
+  return isFinite(dist) && dist <= slowRadius ? 1 : 0;
+}
+export function nextPointed(prev, hover) {
+  return hover ? { kind: hover.kind, name: hover.name } : prev;
+}
+/* Live local clock for a city timezone (ticks every second in UI). */
+export function cityLocalTime(timezone, date = new Date()) {
+  if (!timezone) return '';
+  try {
+    return new Intl.DateTimeFormat('en-IN', { timeZone: timezone,
+      hour: 'numeric', minute: '2-digit', second: '2-digit',
+      hour12: true }).format(date);
+  } catch { return ''; }
+}
