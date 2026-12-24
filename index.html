@@ -138,9 +138,9 @@
     <li><span class="g-icon">⬇</span><div><strong>FIST PULL — MINIMIZE / RESTORE</strong>
       <p>Make a fist and pull it DOWN a short way — a big MINIMIZING % bar shows progress — the whole UI collapses to a minimal pill. When minimized, fist pulled UP restores. That same fist never opens an app when you open your hand after restoring — open once, then a fresh fist works as before. A fist held still still freezes as before.</p></div></li>
     <li><span class="g-icon">◎</span><div><strong>LIVE GLOBE · DESK</strong>
-      <p>Pinch-hold LIVE, or just swipe to the globe. Point your finger at a city — the globe STOPS so the city stays under your finger, and ONLY that city's weather + live local time card appears; point at another city and the card changes to it. The card stays when you maximize the globe and when apps are minimized (only globe). HOLD or pinch to select it fully (planet rotates it to you). Same for the ISS. RELEASE GLOBE resumes the revolve. Pinch-hold DESK — type by hand keyboard and search.</p></div></li>
+      <p>Pinch-hold LIVE — clean globe with day/night terminator, real ISS position and SoulSync/Quorum status. Pinch the ISS row to track it; RELEASE GLOBE resumes the revolve. Pinch-hold DESK — type by hand keyboard and search.</p></div></li>
     <li><span class="g-icon">✋</span><div><strong>EVERYTHING BY HAND</strong>
-      <p>Point + pinch-hold any big dock button: PREV/NEXT, WEATHER, BACK, SUIT UP, MUSIC, EXPLODE, TIMER, NOTES, STATUS. No mouse needed.</p></div></li>
+      <p>Point + pinch-hold any big dock button: PREV/NEXT, LIVE, DESK, BACK, SUIT UP, MUSIC, EXPLODE, TIMER, NOTES, STATUS. No mouse needed.</p></div></li>
   </ul>
   <p id="guide-tip">Tip: hand ~1 arm away, palm to camera, good light, near frame centre.</p>
 </aside>
@@ -157,23 +157,6 @@
      is used. Also allow popups for this site (address-bar icon →
      “Always allow popups”) so every app opens in its own tab.</p>
   <button id="btn-mouse-only" type="button" class="ghost">CONTINUE WITH MOUSE ONLY</button>
-</section>
-
-<section id="weather-card" hidden aria-label="Weather">
-  <div id="weather-head"><span id="weather-city">WEATHER</span>
-    <button id="weather-close" type="button" aria-label="Close weather">✕</button></div>
-  <div id="weather-main">
-    <div id="weather-icon">◐</div>
-    <div><div id="weather-temp">--°</div><div id="weather-cond">Loading…</div></div>
-  </div>
-  <div id="weather-grid">
-    <div><strong id="weather-feels">--°</strong><span>FEELS LIKE</span></div>
-    <div><strong id="weather-hilo">--° / --°</strong><span>HIGH / LOW</span></div>
-    <div><strong id="weather-humidity">--%</strong><span>HUMIDITY</span></div>
-    <div><strong id="weather-wind">--</strong><span>WIND KM/H</span></div>
-  </div>
-  <div id="weather-hourly"></div>
-  <p id="weather-note">Live · Open-Meteo</p>
 </section>
 
 <section id="music-card" hidden aria-label="Music player">
@@ -252,22 +235,15 @@
     <div class="live-sec">ISS · INTERNATIONAL SPACE STATION</div>
     <button type="button" id="live-iss-btn" class="live-iss-btn">
       <span id="live-iss-text" class="live-big">Locating…</span>
-      <span class="live-meta">HOLD FINGER / PINCH<br>TO TRACK LIVE</span></button>
+      <span class="live-meta">PINCH-HOLD<br>TO TRACK LIVE</span></button>
     <div id="live-detail" hidden></div>
-    <div class="live-sec">CITY WEATHER · LIVE</div>
-    <div id="live-cities"></div>
     <div class="live-sec">YOUR SYSTEMS</div>
     <div id="live-systems"></div>
     <div class="live-sec">FLIGHTS</div>
     <p class="util-note" id="live-flights"></p>
-    <p class="util-note">Point at a city on the globe — it stops, and
-       only that city's weather + time card shows, changing as you
-       point city to city. HOLD to select it fully.
-       Pinch-drag here to scroll.</p>
+    <p class="util-note">Clean globe — no markers. Pinch-drag here to scroll.</p>
   </div>
 </section>
-
-<section id="city-card" hidden aria-label="Pointed city weather and time"></section>
 
 <section id="desk-card" class="holo-window" hidden aria-label="Desk search">
   <div class="win-head" data-drag-window="desk-card"><span>⌘ DESK · SEARCH</span>
@@ -322,7 +298,6 @@
     <button id="btn-timer" type="button">TIMER</button>
     <button id="btn-notes" type="button">NOTES</button>
     <button id="btn-status" type="button">STATUS</button>
-    <button id="btn-weather" type="button">WEATHER</button>
     <button id="btn-live" type="button">LIVE</button>
     <button id="btn-desk" type="button">DESK</button>
     <button id="btn-more" type="button" aria-label="More controls">⋯</button>
@@ -374,7 +349,7 @@
         again and they lock back together.</li>
     <li><strong>Everything by hand</strong> — every feature is reachable
         with hands alone: point at a big dock button and pinch-hold to
-        press it (PREV/NEXT hologram, WEATHER, BACK, SUIT UP,
+        press it (PREV/NEXT hologram, LIVE, DESK, BACK, SUIT UP,
         MUSIC, EXPLODE, TIMER with 1/5/10/25-minute chips, NOTES with a
         hand keyboard, STATUS with refresh). Cards close with their ✕,
         BACK, fist, or swipe.</li>
@@ -395,21 +370,14 @@
         as before. A fist held still still freezes and arms app-open;
         only a deliberate vertical pull collapses.</li>
     <li><strong>Live globe &amp; desk</strong> — pinch-hold LIVE for
-        real city weather (Open-Meteo), the real ISS position, the
-        true day/night terminator and city markers on the globe, and
-        SoulSync/Quorum health. Point at a city marker — the globe
-        stops and only that city's weather + time card shows,
-        changing as you point, staying on maximize and minimize —
-        then hold your fingertip there, pinch, or
-        hold on its big panel row: the planet rotates that city to
-        face you, the revolve holds, and a detail panel shows real
-        temperature, condition, feels-like, local time, humidity and
-        wind, with Open-in-Maps and full-weather buttons. Pinch the
-        ISS marker (or its row) to follow the station live as it
-        moves. RELEASE GLOBE resumes the revolve. Pinch-hold DESK to type on a hand
-        keyboard and search Google, YouTube or Maps (opens in its own
-        tab with the opening animation). Pinch-drag any window header
-        to move it; pinch-drag inside a panel to scroll it.</li>
+        the clean Earth globe (true day/night terminator, no city
+        markers, no weather), the real ISS position, and
+        SoulSync/Quorum health. Pinch-hold the ISS row to follow the
+        station live as it moves; RELEASE GLOBE resumes the revolve.
+        Pinch-hold DESK to type on a hand keyboard and search Google,
+        YouTube or Maps (opens in its own tab with the opening
+        animation). Pinch-drag any window header to move it;
+        pinch-drag inside a panel to scroll it.</li>
     <li><strong>Music</strong> — pinch-hold MUSIC to control your
         Aujla Song Spotify playlist in the floating music card;
         pinch-hold its PLAY/PAUSE button by hand. The Spotify embed

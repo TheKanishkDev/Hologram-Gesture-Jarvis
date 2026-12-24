@@ -43,9 +43,6 @@ camera works). Opening via `file://` will NOT get camera.
   proper app opens in its own tab (Jarvis stays open)
 - Holograms (five): Arc Reactor, Earth Globe, Iron Suit (exploded
   view), Quorum Cluster, Turbine Engine — every model switchable by dock tab or by middle-to-side swipe
-- Weather: pinch-hold WEATHER — a glass weather card sweeps in
-  with live Open-Meteo data (browser location if granted, else New
-  Delhi clearly labelled); swipe or Esc dismisses it
 - Expand / shrink gesture: bring BOTH hands and move them apart to
   expand big in one apart pass; move them together to shrink back in one pass. No fist
   or finger pose needed. The size reached STAYS when hands stop or
@@ -67,7 +64,7 @@ camera works). Opening via `file://` will NOT get camera.
   next swipe arms (center zone x 0.36–0.64, side thresholds x ≤ 0.33 /
   x ≥ 0.67 in mirrored screen coords, raw palm-centroid velocity+travel
   guards calibrated to a deliberate human stroke; the chip shows
-  SWIPE READY when armed). Card/weather open → swipe closes that
+  SWIPE READY when armed). Card open → swipe closes that
   instead; slow pointing never triggers, pinch-carry and two-hand
   expand block it while they own tracking
 - Mouse/keyboard fallback, adaptive quality for smooth 60fps feel
@@ -91,27 +88,17 @@ camera works). Opening via `file://` will NOT get camera.
   by Spotify, in which case the announcement line says so and pulses PLAY for one
   pinch/click instead of pretending
 
-- Live globe + desk (2026-12-24): LIVE button / pinch-hold opens the
-  Earth Globe with real city markers at true coordinates, live
-  Open-Meteo weather for 8 cities, the real ISS position
-  (wheretheiss.at, CORS-open), a true day/night terminator, and
-  SoulSync/Quorum health — refreshed every 15s while open. No free
-  flight feed allows browser access (OpenSky/adsb.lol/airplanes.live
-  verified CORS-blocked or key-gated), so flights are stated
-  honestly instead of faked. DESK opens a hand keyboard to search
-  Google / YouTube / Maps (app-open transition, own tab). Pinch-drag
-  a window header to move it; pinch-drag inside a panel to scroll.
-  Interactive: point at a city marker and the globe STOPS (city
-  cannot revolve away); ONLY that city's weather + live local-time
-  card shows, swapping as you point city to city, and it stays big
-  on globe maximize and when apps are minimized (only globe).
-  Hold fingertip there (dwell), pinch (huge pick radius +
-  grace), or hold on its big panel row —
-  the planet rotates that city to face you, the revolve holds, and a
-  detail panel shows real temp/condition/feels-like/local time/
-  humidity/wind with Open-in-Maps + full-weather buttons. Pinch the
-  ISS marker/row to follow the station live (refocuses every refresh).
-  RELEASE GLOBE resumes the revolve. Mouse click on a marker works too.
+- Live globe + desk (2026-12-24): LIVE button / pinch-hold opens
+  the clean Earth Globe — true day/night terminator, no city
+  markers, no weather (removed at sir's order) — with the real ISS
+  position (wheretheiss.at, CORS-open, small spacecraft on the
+  globe, no label) and SoulSync/Quorum health, refreshed every 15s
+  while open. Pinch-hold the ISS row to follow the station live;
+  RELEASE GLOBE resumes the revolve. No free flight feed allows
+  browser access, so flights are stated honestly instead of faked.
+  DESK opens a hand keyboard to search Google / YouTube / Maps
+  (app-open transition, own tab). Pinch-drag a window header to
+  move it; pinch-drag inside a panel to scroll.
 - Fist pull minimize/restore (2026-12-24, forgiving rewrite same
   day): fist-like hand (forming counts) pulled DOWN ~12% of frame
   collapses the whole UI to a minimal pill (hologram keeps turning);
