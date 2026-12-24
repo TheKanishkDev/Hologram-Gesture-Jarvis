@@ -117,5 +117,10 @@ camera works). Opening via `file://` will NOT get camera.
   past midline was arming the wrong direction). Big MINIMIZING %
   progress bar. Tolerates flicker/dropped frames mid-pull. A fist
   held still still freezes/arms app-open — travel is required.
+  The fist that pulled (minimize or restore) can never arm/trigger
+  fist→open app launch: suppression latches until a confirmed open
+  hand (that opening frame included), so restoring and naturally
+  opening the hand never opens a random app. A fresh fist after
+  that open hand arms exactly as before; no fist arms while collapsed.
 
 Built for Kanishka Gupta.
