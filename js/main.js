@@ -271,6 +271,8 @@ function selectModel(i, announce = false) {
   $('btn-explode').style.opacity = current.explode ? 1 : 0.45;
   const m = MODELS[currentIndex];
   $('model-name').textContent = m.name;
+  $('tel-model').textContent =
+    `${String(currentIndex + 1).padStart(2, '0')}/${String(MODELS.length).padStart(2, '0')} · ${m.name}`;
   $('model-sub').textContent = m.sub;
   $('model-facts').innerHTML = m.facts.map(f => `<li>${f}</li>`).join('');
   [...tabsEl.children].forEach((b, k) => b.classList.toggle('active', k === currentIndex));
@@ -596,6 +598,8 @@ const PHASE_CHIP = { idle: '● JARVIS READY', listening: '◉ LISTENING',
   thinking: '◎ THINKING', speaking: '◉ JARVIS' };
 function setAgentPhase(phase) {
   agentPhase = phase;
+  $('tel-agent').textContent = agentClient.connected
+    ? phase.toUpperCase() : 'OFFLINE';
   document.body.dataset.voicePhase = phase;
   document.body.classList.toggle('voice-awake', phase === 'listening');
   if (agentClient.connected) {
@@ -633,6 +637,7 @@ function onAgentConnection(status) {
   $('sys-agent-voice').textContent = 'OFFLINE';
   $('sys-mic').textContent = 'PC AGENT';
   chip.textContent = '● AGENT OFFLINE';
+  $('tel-agent').textContent = 'OFFLINE';
   document.body.dataset.voicePhase = 'idle';
   document.body.classList.remove('voice-awake');
   if (agentWanted) showOfflineBanner();
@@ -1547,6 +1552,7 @@ if (params.has('music')) showMusic();   // audit: music card (no autoplay)
 if (params.has('timer')) startTimer(Math.max(5, parseInt(params.get('timer')) || 300), params.get('label'), false);
 if (params.has('notes')) { if (params.get('notes')) notes = saveNotes(localStorage, addNote(notes, params.get('notes'))); showNotes(); }
 if (params.has('status')) showStatus();
+const sessionStart = performance.now();
 let lastT = performance.now(), fpsFrames = 0, fpsSince = lastT,
     lowFpsStreak = 0, highFpsStreak = 0, tierCooldownUntil = 0;
 function applyDprTier() {
@@ -1565,6 +1571,16 @@ function frame(now) {
   if (now - fpsSince >= 500) {
     const fps = Math.round(fpsFrames * 1000 / (now - fpsSince));
     $('fps').textContent = fps;
+    /* Telemetry rails: real values only, refreshed with the FPS tick. */
+    $('tel-render').textContent = `${fps} FPS · DPR ${DPR_TIERS[dprTier].toFixed(2)}`;
+    $('tel-fps-bar').style.width = `${Math.min(100, fps / 60 * 100)}%`;
+    $('tel-rot').textContent =
+      `${Math.round(THREE.MathUtils.radToDeg(view.rotY) % 360)}°`;
+    $('tel-scale').textContent = `${Math.round(view.scale * 100)}%`;
+    $('tel-scale-bar').style.width = `${Math.min(100, view.scale / 2.6 * 100)}%`;
+    const up = Math.floor((now - sessionStart) / 1000);
+    $('tel-uptime').textContent =
+      `${String(Math.floor(up / 60)).padStart(2, '0')}:${String(up % 60).padStart(2, '0')}`;
     fpsFrames = 0; fpsSince = now;
     /* Adaptive quality with hysteresis: step DOWN fast when lagging
        (<50fps twice), step back UP only after sustained 58+ so the
