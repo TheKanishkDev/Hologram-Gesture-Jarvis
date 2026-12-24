@@ -18,7 +18,7 @@ const APPS = [
     status:'Google · web', url:'https://www.google.com',
     desc:'The web, sir — search, browse and open anything in Chrome.' },
   { id:'mail', name:'Mail', icon:'✉', accent:'#9fd8e8', x:29,   y:22, depth:.85,
-    status:'kanishkgupta081@gmail.com', url:'https://mail.google.com/mail/u/kanishkgupta081@gmail.com/#inbox',
+    status:'kanishkgupta081@gmail.com', url:'https://mail.google.com/mail/?authuser=kanishkgupta081@gmail.com#inbox',
     desc:'kanishkgupta081@gmail.com — your Google apprenticeship mail account, sir. Recruiter updates and interview mail land here.' },
   { id:'youtube', name:'YouTube', icon:'▶', accent:'#c96a4a', x:71,   y:22, depth:.85,
     status:'Videos · channel', url:'https://www.youtube.com',
