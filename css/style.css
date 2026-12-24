@@ -236,31 +236,13 @@ body.card-open #card-ring{opacity:.25;transition:opacity .4s}
 }
 @media (max-width:900px){#gesture-guide{display:none}}
 
-/* HUMAN CONVERSATION MODE — video-clean: everything sweeps away, only human */
+/* HUD sweep transitions (expand mode) */
 #topbar,#systems,#model-info,#gesture-guide,#dock,#card-ring,#gesture-chip,#camera-box{
   transition:opacity .7s cubic-bezier(.2,.8,.25,1),transform .7s cubic-bezier(.2,.8,.25,1)}
-body.human-clean #topbar{opacity:0;transform:translateY(-46px);pointer-events:none}
-body.human-clean #systems,body.human-clean #gesture-guide{
-  opacity:0;transform:translateX(-70px);pointer-events:none}
-body.human-clean #model-info{opacity:0;transform:translateX(70px);pointer-events:none}
-body.human-clean #dock{opacity:0;transform:translate(-50%,60px);pointer-events:none}
-body.human-clean #card-ring{opacity:0;transform:scale(1.18);pointer-events:none}
-body.human-clean #card-ring .app-card{pointer-events:none}
-body.human-clean #gesture-chip,body.human-clean #camera-box{
-  opacity:0;pointer-events:none}
-body.human-clean #vignette{
-  background:radial-gradient(ellipse at 50% 42%,rgba(255,196,107,.07),transparent 46%,rgba(8,1,2,.93) 100%)}
 #vignette{transition:background .8s}
-body.human-clean #voice-bar{top:auto;bottom:54px;background:transparent;border-color:transparent;
-  box-shadow:none;max-width:92vw}
-body.human-clean #transcript{font-size:16px;letter-spacing:.04em;
-  text-shadow:0 0 18px rgba(255,122,60,.6)}
-#clean-hint{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:7;
-  font-size:11px;letter-spacing:.28em;color:rgba(216,178,148,.78);white-space:nowrap;
-  animation:hint-in 1s .5s ease both}
 @keyframes hint-in{from{opacity:0;transform:translate(-50%,10px)}}
 
-/* weather card — presented from the avatar's hand (screen right) */
+/* weather card (screen right) */
 #weather-card{position:fixed;right:6vw;top:50%;z-index:11;width:min(360px,88vw);
   padding:24px 26px;border-radius:20px;color:var(--ink);
   background:linear-gradient(155deg,rgba(66,23,13,.90),rgba(26,7,6,.94));
@@ -400,9 +382,9 @@ body.expand-tracking #expand-hint{color:var(--gold)}
   white-space:nowrap}
 #music-next{padding:12px 14px}
 #music-note{font-size:10.5px;line-height:1.5;color:var(--muted);margin-top:11px}
-/* clean human stage / expanded hologram: card sweeps away, music keeps
-   playing; voice pause still works, "show music" brings it back after. */
-body.human-clean #music-card,body.model-expanded #music-card{
+/* expanded hologram: card sweeps away, music keeps playing; voice
+   pause still works, "show music" brings it back after. */
+body.model-expanded #music-card{
   opacity:0;transform:translateY(50px);pointer-events:none}
 @media (max-width:900px){#music-card{right:12px;top:auto;bottom:190px;width:min(300px,86vw)}}
 
@@ -440,7 +422,6 @@ body::after{content:"";position:fixed;inset:0;z-index:1;pointer-events:none;opac
 @keyframes embers-rise{from{background-position:0 18%}to{background-position:0 -32%}}
 #scene{z-index:2}
 body.perf-low::before,body.perf-low::after{animation:none}
-body.human-clean::before{opacity:.65}
 #title-block h1{background:linear-gradient(180deg,#fff6e3,#ffd166 55%,#ff7a2f);
   -webkit-background-clip:text;background-clip:text;color:transparent;
   filter:drop-shadow(0 0 16px rgba(255,122,60,.55))}
@@ -504,8 +485,7 @@ button.active{background:rgba(255,122,60,.22);border-color:var(--cyan)}
 .status-dot.down{background:#ff4d2e;box-shadow:0 0 14px rgba(255,77,46,.95)}
 .status-dot.unknown{background:var(--gold);box-shadow:0 0 14px rgba(255,209,102,.9)}
 .status-dot.checking{background:var(--gold);animation:pulse 1s ease-in-out infinite}
-body.human-clean #timer-card,body.human-clean #notes-stack,
-body.human-clean #status-card,body.model-expanded #notes-stack,
+body.model-expanded #notes-stack,
 body.model-expanded #status-card{opacity:0;transform:translateY(50px);
   pointer-events:none}
 @media (max-width:900px){
@@ -628,7 +608,7 @@ body.status-open #camera-box{bottom:452px}
 /* gesture chip: tiny status pill above dock */
 #gesture-chip{bottom:86px;padding:7px 16px;font-size:10.5px;letter-spacing:.24em;
   background:rgba(24,7,6,.72);border-color:rgba(255,209,102,.5)}
-body.human-clean #dock,body.model-expanded #dock{opacity:0;transform:translate(-50%,60px);pointer-events:none}
+body.model-expanded #dock{opacity:0;transform:translate(-50%,60px);pointer-events:none}
 @media (max-width:1500px){
   #model-tabs button{padding:9px 8px;font-size:9.5px}
   #dock-row button{padding:9px 11px;font-size:11px}
@@ -687,8 +667,8 @@ h2{color:var(--teal);font-weight:500}
   border:1px solid var(--line);box-shadow:none;padding:8px 16px;max-width:min(720px,88vw)}
 #listening-chip{color:var(--muted);font-size:9.5px;letter-spacing:.3em;animation:none;
   font-family:ui-monospace,Consolas,monospace}
-body[data-voice-phase="awake"] #listening-chip{color:var(--gold)}
-body[data-voice-phase="awake"] #voice-bar{border-color:rgba(217,164,65,.55);
+body[data-voice-phase="listening"] #listening-chip{color:var(--gold)}
+body[data-voice-phase="listening"] #voice-bar{border-color:rgba(217,164,65,.55);
   box-shadow:0 0 0 1px rgba(217,164,65,.12),0 0 26px rgba(217,164,65,.10)}
 body[data-voice-phase="thinking"] #listening-chip{color:var(--teal)}
 body[data-voice-phase="speaking"] #listening-chip{color:#fff}
@@ -733,7 +713,7 @@ body.model-expanded .app-card{width:140px;height:56px;background:rgba(6,12,18,.7
   border-right:1px solid rgba(111,195,216,.12);background:transparent;color:#a9bfca;font-size:10px}
 #dock-menu button:hover{transform:none;background:rgba(111,195,216,.09);color:#fff}
 #dock-menu button.active{background:rgba(217,164,65,.12);color:#fff}
-body.human-clean #dock,body.model-expanded #dock{transform:translateY(60px)}
+body.model-expanded #dock{transform:translateY(60px)}
 /* panels / cards: sharp technical plates */
 #systems,#model-info,#gesture-guide{background:rgba(5,10,16,.86)}
 #initialize{background:rgba(5,10,16,.94);border:1px solid rgba(111,195,216,.3)}
@@ -758,12 +738,14 @@ body.human-clean #dock,body.model-expanded #dock{transform:translateY(60px)}
 .status-dot.up{background:#7fb069;box-shadow:0 0 10px rgba(127,176,105,.8)}
 #music-title{color:#7fb069}
 #music-toggle{border-color:rgba(127,176,105,.6);color:#7fb069}
-body.human-clean #voice-bar{border-color:transparent;background:transparent;box-shadow:none}
-body.human-clean #transcript{text-shadow:0 0 16px rgba(111,195,216,.5)}
-#clean-hint,#expand-hint{color:var(--muted);text-shadow:none;font-family:ui-monospace,Consolas,monospace}
+#expand-hint{color:var(--muted);text-shadow:none;font-family:ui-monospace,Consolas,monospace}
 @media (max-width:1500px){#dock-row button{padding:10px 11px;font-size:9.5px}
   #model-tabs button{padding:10px 8px;font-size:8.5px}.app-card{width:140px}}
 .app-card .card-inner{display:grid;grid-template-columns:auto 1fr;align-content:center;column-gap:11px;row-gap:2px}
 .app-card .card-icon{grid-row:1/3}
 .app-card .card-name{grid-column:2}
 .app-card .card-status{grid-column:2;margin-top:0}
+
+/* agent phases + streaming partial transcript (instant feedback) */
+body[data-voice-phase="idle"] #listening-chip{color:var(--teal)}
+#transcript.partial{color:var(--muted)}
