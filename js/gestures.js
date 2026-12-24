@@ -609,6 +609,31 @@ export class FistPullDetector {
   }
 }
 
+/* Fist-open suppression after a fist PULL (sir, 2026-12-24):
+   pull-down minimize worked, but pull-up restore then opened a
+   random app. Root cause: the pull cleared the fist app-open arm,
+   yet the SAME fist was still closed after restore, so 450ms later
+   it re-armed app-open — and sir's natural hand-opening after the
+   restore fired it on whatever card was focused. Fix: once a fist
+   has pulled (or is fist-like while collapsed, i.e. a restore
+   attempt), that fist can NEVER arm/trigger app-open. The latch
+   holds through every partial shape and releases only on a
+   confirmed open hand — and that opening frame itself is still
+   suppressed, so it can never be read as "fist → open = launch".
+   A FRESH fist after that open hand arms exactly as before. */
+export class FistOpenSuppressor {
+  constructor() { this.latched = false; }
+  latch() { this.latched = true; }
+  reset() { this.latched = false; }
+  /* Returns true while fist→open app launch must be suppressed
+     this frame (including the releasing open-hand frame). */
+  update(h) {
+    if (!this.latched) return false;
+    if (h?.openHand) this.latched = false;  // release AFTER this frame
+    return true;
+  }
+}
+
 export class HandStabilizer {
   constructor() {
     this.cursorF = new PointFilter();   // fingertip (hover) filter

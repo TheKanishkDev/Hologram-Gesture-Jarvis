@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { MODELS } from './models.js';
-import { GestureEngine, permissionMessage, SwipeDetector, FistPullDetector, isFistLike } from './gestures.js';
+import { GestureEngine, permissionMessage, SwipeDetector, FistPullDetector, FistOpenSuppressor, isFistLike } from './gestures.js';
 import { CITIES, ISS_URL, FLIGHTS_NOTE, subsolarPoint, isDaylight,
   weatherCitiesUrl, parseCityWeather, parseISS, fmtLatLon, searchUrl,
   KEYBOARD_ROWS, typeKey, dragScroll, conditionLabel, pickMarker,
@@ -687,8 +687,13 @@ const gestures = new GestureEngine($('camera'), $('landmarks'), {
       dragWindow = null; dragScrollEl = null;
       /* fistPull NOT reset here: dropped tracking frames mid-pull
          were killing minimize; its 800ms grace handles real loss. */
-      if (lastHandSeenAt && nowMs() - lastHandSeenAt > 800)
+      if (lastHandSeenAt && nowMs() - lastHandSeenAt > 800) {
         showFistProgress(null, 0);
+        /* Hand truly gone: a fist that returns later is a FRESH
+           fist, and no stale app-open arm survives the absence. */
+        fistOpenSuppressor.reset();
+        fistArmedAt = 0; openConfirmSince = 0;
+      }
       if (dragCard >= 0) { cardPhys[dragCard].held = false;
         cardEls[dragCard].classList.remove('dragging'); dragCard = -1; }
       return;
@@ -754,12 +759,26 @@ const gestures = new GestureEngine($('camera'), $('landmarks'), {
     /* Fist (freeze) → open hand: the PROPER APP opens directly (sir's
        rule) — no popup card first, proper app opens with smooth transition.
        Suppressed during/after an expand pass so opening both hands
-       never launches an app by accident. */
-    if (h.fist && !twoHands && !expandActive && modeLock.acquire('fist')) {
+       never launches an app by accident. ALSO suppressed for the
+       fist that pulled minimize/restore (sir's bug: pull-up restore
+       re-armed app-open from the same still-closed fist, then his
+       natural hand-opening launched a random app) and for any fist
+       while collapsed — that fist is a restore attempt, never an
+       app launch. The latch releases only on a confirmed open
+       hand, and that opening frame is suppressed too. */
+    if (uiCollapsed && isFistLike(h) && !twoHands)
+      fistOpenSuppressor.latch();
+    const fistOpenSuppressed = fistOpenSuppressor.update(h);
+    if (fistOpenSuppressed) {
+      fistArmedAt = 0; fistSince = 0; openConfirmSince = 0;
+    }
+    if (h.fist && !twoHands && !expandActive && !uiCollapsed &&
+        !fistOpenSuppressed && modeLock.acquire('fist')) {
       if (!fistSince) fistSince = now;
       if (now - fistSince >= 450 && !fistArmedAt) fistArmedAt = now;
       openConfirmSince = 0;
     } else if (h.openHand && fistArmedAt && !twoHands && !expandActive &&
+               !uiCollapsed && !fistOpenSuppressed &&
                now > expandSuppressUntil &&
                now - fistArmedAt < 3000 && now - lastFistTriggerAt > 1500) {
       // Open hand must be HELD briefly — a passing open hand never fires.
@@ -1015,6 +1034,14 @@ const gestures = new GestureEngine($('camera'), $('landmarks'), {
       uiCollapsed ? 'up' : 'down');
     showFistProgress(isFistLike(h) ? fistPull.armedDir : null,
                      fistPull.progress);
+    /* A fist that is genuinely pulling (or just pulled) must never
+       become the fist→open app launch: latch suppression until sir
+       opens that hand, so restore + natural hand-opening can never
+       open a random app. A fresh fist afterwards works as before. */
+    if (pull || (isFistLike(h) && fistPull.progress >= 0.35)) {
+      fistOpenSuppressor.latch();
+      fistArmedAt = 0; fistSince = 0; openConfirmSince = 0;
+    }
     if (pull === 'down' && !uiCollapsed) {
       fistArmedAt = 0; fistSince = 0; openConfirmSince = 0;
       modeLock.release('fist'); setCollapsed(true, true);
@@ -1472,6 +1499,7 @@ let liveVisible = false, liveTimer = null, liveBusy = false;
 let deskVisible = false, deskQuery = '';
 let uiCollapsed = false;
 const fistPull = new FistPullDetector();
+const fistOpenSuppressor = new FistOpenSuppressor();
 let dragWindow = null, dragScrollEl = null;
 
 let liveRows = [], liveISS = null, selectedLive = null;  // {kind,name}
