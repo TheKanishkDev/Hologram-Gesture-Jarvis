@@ -19,8 +19,8 @@ const APPS = [
     status:'Google · web', url:'https://www.google.com', voice:['chrome','google','browser','crome','chrom'],
     desc:'The web, sir — search, browse and open anything in Chrome.' },
   { id:'mail', name:'Mail', icon:'✉', accent:'#9fd8e8', x:29,   y:22, depth:.85,
-    status:'Gmail · inbox', url:'https://mail.google.com', voice:['mail','gmail','email','inbox','mails'],
-    desc:'Your Gmail inbox, sir — recruiter updates, interview mail and everything important.' },
+    status:'kanishkgupta081@gmail.com', url:'https://mail.google.com/mail/u/kanishkgupta081@gmail.com/#inbox', voice:['mail','gmail','email','inbox','mails'],
+    desc:'kanishkgupta081@gmail.com — your Google apprenticeship mail account, sir. Recruiter updates and interview mail land here.' },
   { id:'youtube', name:'YouTube', icon:'▶', accent:'#c96a4a', x:71,   y:22, depth:.85,
     status:'Videos · channel', url:'https://www.youtube.com', voice:['youtube','you tube','u tube','youtub'],
     desc:'YouTube, sir — your channel, demos and everything you watch.' },
@@ -59,6 +59,64 @@ const scene = new THREE.Scene();
 scene.fog = new THREE.FogExp2(0x04070b, 0.045);
 const camera = new THREE.PerspectiveCamera(48, 1, 0.1, 100);
 camera.position.set(0, 0.15, 7.4);
+/* cinematic lighting: key + rim + fill so metallic armour shades */
+scene.add(new THREE.HemisphereLight(0xbfe3f2, 0x2a1408, 0.85));
+const keyLight = new THREE.DirectionalLight(0xfff1dd, 2.6);
+keyLight.position.set(4, 6, 7); scene.add(keyLight);
+const rimLight = new THREE.DirectionalLight(0x6fc3d8, 2.0);
+rimLight.position.set(-6, 3, -5); scene.add(rimLight);
+const emberLight = new THREE.PointLight(0xff8a3c, 26, 22);
+emberLight.position.set(0, -3.4, 3.2); scene.add(emberLight);
+/* persistent cinematic stage: nebula glow sprites, starfield, polar
+   floor grid, orbital rings — depth behind every hologram */
+const stage = new THREE.Group(); scene.add(stage);
+{
+  const glowTex = (inner, outer) => {
+    const c = document.createElement('canvas'); c.width = c.height = 256;
+    const ctx = c.getContext('2d');
+    const grd = ctx.createRadialGradient(128,128,0,128,128,128);
+    grd.addColorStop(0, inner); grd.addColorStop(1, outer);
+    ctx.fillStyle = grd; ctx.fillRect(0,0,256,256);
+    return new THREE.CanvasTexture(c);
+  };
+  const sprite = (tex, x, y, z, sx, sy, op) => {
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex,
+      transparent: true, opacity: op, depthWrite: false,
+      blending: THREE.AdditiveBlending }));
+    sp.position.set(x,y,z); sp.scale.set(sx,sy,1); stage.add(sp); return sp;
+  };
+  sprite(glowTex('rgba(111,195,216,0.55)','rgba(111,195,216,0)'), 0, 0.3, -6, 8.5, 6, 0.13);
+  sprite(glowTex('rgba(217,164,65,0.5)','rgba(217,164,65,0)'), -4.6, 2.2, -6, 6.5, 4.5, 0.15);
+  sprite(glowTex('rgba(201,106,74,0.5)','rgba(201,106,74,0)'), 4.8, -2.0, -6, 6.5, 4.5, 0.13);
+  sprite(glowTex('rgba(159,216,232,0.8)','rgba(159,216,232,0)'), 0, 0.2, -3.2, 4.6, 4.6, 0.16);
+  let seed = 424242; const rnd = () => (seed = (seed*16807)%2147483647)/2147483647;
+  const starCols = [[0x9fd8e8,900],[0xd9a441,450],[0xffffff,350]];
+  for (const [color,count] of starCols) {
+    const pts = [];
+    for (let i=0;i<count;i++) pts.push((rnd()-0.5)*26,(rnd()-0.5)*15,-3-rnd()*9);
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pts,3));
+    const stars = new THREE.Points(geo, new THREE.PointsMaterial({ color,
+      size: 0.045, transparent: true, opacity: 0.75, depthWrite: false,
+      blending: THREE.AdditiveBlending }));
+    stars.userData.spinSpeed = 0.004 + rnd()*0.006; stage.add(stars);
+  }
+  const floor = new THREE.PolarGridHelper(3.3, 24, 6, 72, 0x6fc3d8, 0x2c5a6e);
+  floor.position.set(0,-3.05,-1.4);
+  floor.material.transparent = true; floor.material.opacity = 0.26;
+  floor.material.blending = THREE.AdditiveBlending; stage.add(floor);
+  const floorGlow = sprite(glowTex('rgba(111,195,216,0.65)','rgba(111,195,216,0)'),
+    0, -2.95, -1.2, 5.5, 1.1, 0.16);
+  floorGlow.material.rotation = 0;
+  for (const [r,color,op,tilt] of [[2.75,0x6fc3d8,0.13,1.32],[3.05,0xd9a441,0.10,1.18],[2.45,0x9fd8e8,0.09,1.46]]) {
+    const holder = new THREE.Group();
+    const t = new THREE.Mesh(new THREE.TorusGeometry(r,0.008,5,128),
+      new THREE.MeshBasicMaterial({ color, transparent:true, opacity:op,
+        depthWrite:false, blending:THREE.AdditiveBlending }));
+    t.rotation.x = tilt; holder.add(t); holder.userData.spinSpeed = 0.05;
+    stage.add(holder);
+  }
+}
 
 function resize() {
   renderer.setSize(innerWidth, innerHeight);
@@ -262,7 +320,7 @@ function selectModel(i, announce = false) {
   currentIndex = (i + MODELS.length) % MODELS.length;
   if (current) { scene.remove(current.group); dispose(current.group); }
   current = MODELS[currentIndex].build();
-  modelEnter = 0;                       // cinematic sweep-in transition
+  modelEnter = 0; view.rotY = 0; view.rotX = 0.05;  // clean heroic entry
   current.baseScale = current.group.scale.x || 1;
   current.baseY = current.group.position.y || 0;
   scene.add(current.group);
@@ -1542,6 +1600,10 @@ if (params.has('tracking')) {              // audit: two-hand sizing state
 }
 if (params.has('dragdemo')) { const c = cardPhys[1]; c.x = 260; c.y = 120; c.vx = 500; c.vy = -260; focusCard(1); }     // audit: dragged card
 if (params.has('suit')) selectModel(MODELS.findIndex(m => m.id === 'suit'));
+const modelParam = MODELS.findIndex(m => m.id === params.get('model'));
+if (modelParam >= 0) selectModel(modelParam);
+if (params.has('enter')) modelEnter = 1;
+if (params.has('nostage')) stage.visible = false;
 if (params.has('suitup')) {          // audit: freeze suit-up at ?suitup=<sec>
   startSuitUp();
   suitUp.freeze = Math.min(SUIT_UP_DURATION,
@@ -1565,7 +1627,7 @@ function applyDprTier() {
 }
 function frame(now) {
   requestAnimationFrame(frame);
-  const dt = Math.min(0.05, (now - lastT) / 1000); lastT = now;
+  const dt = Math.max(0, Math.min(0.05, (now - lastT) / 1000)); lastT = now;
 
   fpsFrames++;
   if (now - fpsSince >= 500) {
@@ -1579,6 +1641,14 @@ function frame(now) {
     $('tel-scale').textContent = `${Math.round(view.scale * 100)}%`;
     $('tel-scale-bar').style.width = `${Math.min(100, view.scale / 2.6 * 100)}%`;
     const up = Math.floor((now - sessionStart) / 1000);
+    const rail = (id,v)=>{ const el=$(id); if(el) el.textContent=v; };
+    rail('rail-fps', `${fps} FPS`); rail('rail-model', MODELS[currentIndex].name);
+    rail('rail-scale', `${Math.round(view.scale*100)}%`);
+    rail('rail-rot', `${Math.round(THREE.MathUtils.radToDeg(view.rotY)%360)}°`);
+    rail('rail-net', navigator.onLine ? 'ONLINE' : 'OFFLINE');
+    rail('rail-agent2', $('tel-agent').textContent);
+    rail('rail-gesture', $('sys-gesture').textContent);
+    rail('rail-camera', $('sys-camera').textContent); rail('rail-mode', expandMode ? 'EXPANDED' : 'AMBIENT');
     $('tel-uptime').textContent =
       `${String(Math.floor(up / 60)).padStart(2, '0')}:${String(up % 60).padStart(2, '0')}`;
     fpsFrames = 0; fpsSince = now;
@@ -1596,7 +1666,16 @@ function frame(now) {
     }
   }
 
-  if (!dragging && !pinchDown) view.rotY += view.velY * dt;
+  if (!dragging && !pinchDown) {
+    if (MODELS[currentIndex]?.idle === 'heroic') {
+      /* suit presents front-facing heroic, gentle sway only */
+      const target = Math.sin(now * 0.00042) * 0.40;
+      view.rotY += (target - view.rotY) * Math.min(1, dt * 1.4);
+      view.rotX += (0.03 - view.rotX) * Math.min(1, dt * 1.4);
+    } else view.rotY += view.velY * dt;
+  }
+  for (const o of stage.children)
+    if (o.userData.spinSpeed) o.rotation.y += o.userData.spinSpeed * dt;
   view.scale += ((compressing ? 0.55 : view.targetScale) - view.scale) * Math.min(1, dt * 7);
   grabT += ((grabbingModel ? 1 : 0) - grabT) * Math.min(1, dt * 6);
   explodeT += ((exploded ? 1 : grabT * 0.65) - explodeT) * Math.min(1, dt * 4);

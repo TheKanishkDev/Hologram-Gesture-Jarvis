@@ -4,7 +4,7 @@ import * as THREE from 'three';
    orange, deep red, rose — blended mesh, never plain blue. Names kept
    for call-site stability; CYAN is now the ember primary. The reactor
    core keeps a small icy centre as its one cool accent. */
-export const CYAN = 0x6fc3d8, TEAL = 0x9fd8e8, GOLD = 0xd9a441,
+export const CYAN = 0x6fc3d8, TEAL = 0x9fd8e8, GOLD = 0xe0aa3e,
              VIOLET = 0x5a7d99, CORAL = 0xc96a4a, BLUE = 0x3d6b8a;
 
 /* Shared-material cache: the suit alone had 126 unique materials.
@@ -16,9 +16,14 @@ const matCache = new Map();
 const sharedMat = (kind, color, opacity) => {
   opacity = Math.round(opacity * 5) / 5;   // quantize: more sharing, same look
   const key = `${kind}|${color}|${opacity}`;
-  if (!matCache.has(key)) matCache.set(key, new THREE.MeshBasicMaterial({
-    color, wireframe: kind === 'wire', transparent: true, opacity,
-    depthWrite: false }));
+  if (!matCache.has(key)) matCache.set(key, kind === 'wire'
+    ? new THREE.MeshBasicMaterial({ color, wireframe: true, transparent: true,
+        opacity: opacity*0.72, depthWrite: false })
+    /* solid fills are METALLIC standard material: scene lights give real
+       specular depth so armour reads as sculpted metal, not flat blob */
+    : new THREE.MeshStandardMaterial({ color, transparent: true, opacity,
+        depthWrite: false, metalness: 0.85, roughness: 0.32,
+        emissive: color, emissiveIntensity: 0.05, side: THREE.DoubleSide }));
   return matCache.get(key);
 };
 const wire = (geo, color, opacity = 0.85, shared = true) => new THREE.Mesh(geo,
@@ -49,22 +54,29 @@ function mergeStatic(root, keep = new Set()) {
     if (!o.isMesh || keep.has(o)) return;
     const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry;
     const pos = g.attributes.position.array;
+    const nor = g.attributes.normal?.array;
     const m = new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld);
+    const nm = new THREE.Matrix3().getNormalMatrix(m);
     const v = new THREE.Vector3(), out = new Float32Array(pos.length);
+    const nout = nor ? new Float32Array(nor.length) : null;
     for (let i = 0; i < pos.length; i += 3) {
       v.fromArray(pos, i).applyMatrix4(m); v.toArray(out, i);
+      if (nout) { v.fromArray(nor, i).applyMatrix3(nm).normalize(); v.toArray(nout, i); }
     }
     if (!byMat.has(o.material)) byMat.set(o.material, []);
-    byMat.get(o.material).push(out);
+    byMat.get(o.material).push({ out, nout });
     remove.push(o);
   });
   remove.forEach(o => o.parent?.remove(o));
   for (const [mat, chunks] of byMat) {
-    const total = chunks.reduce((n, c) => n + c.length, 0);
+    const total = chunks.reduce((n, c) => n + c.out.length, 0);
     const arr = new Float32Array(total); let off = 0;
-    for (const c of chunks) { arr.set(c, off); off += c.length; }
+    const narr = chunks[0].nout ? new Float32Array(total) : null;
+    for (const c of chunks) { arr.set(c.out, off); if (narr && c.nout) narr.set(c.nout, off); off += c.out.length; }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(arr, 3));
+    if (narr) g.setAttribute('normal', new THREE.BufferAttribute(narr, 3));
+    else g.computeVertexNormals();
     const mesh = new THREE.Mesh(g, mat);
     mesh.frustumCulled = false;
     root.add(mesh);
@@ -74,8 +86,10 @@ function mergeStatic(root, keep = new Set()) {
 
 function arcReactor() {
   const g = new THREE.Group(), spin = [];
-  const core = solid(new THREE.SphereGeometry(0.30, 24, 18), 0xbfe6f2, 0.55);
-  const coreGlow = solid(new THREE.SphereGeometry(0.58, 20, 14), CYAN, 0.16);
+  const core = solid(new THREE.SphereGeometry(0.30, 24, 18), 0x9fd8e8, 0.4);
+  const coreGlow = new THREE.Mesh(new THREE.SphereGeometry(0.52, 20, 14),
+    new THREE.MeshBasicMaterial({ color: CYAN, transparent: true, opacity: 0.10,
+      depthWrite: false, blending: THREE.AdditiveBlending }));
   g.add(core, coreGlow); spin.push({ o: coreGlow, axis: 'y', speed: 0.4 });
   [[1.05, CYAN, 'x', 0.55], [1.3, TEAL, 'y', -0.4], [1.55, GOLD, 'z', 0.3],
    [1.8, VIOLET, 'x', -0.22]].forEach(([r, c, axis, speed], i) => {
@@ -147,7 +161,7 @@ function earthGlobe() {
    palms, particle dust. Blended red/gold/ember hologram mesh. */
 function ironSuit() {
   const g = new THREE.Group(), spin = [], parts = [];
-  const RED = 0xff3b30, DEEP = 0xb81f2d;
+  const RED = 0xa8161f, DEEP = 0x5f0d16, BRIGHT = 0xd42a20;
   const part = dir => {
     const grp = new THREE.Group();
     grp.userData.home = grp.position.clone();
@@ -155,7 +169,7 @@ function ironSuit() {
     g.add(grp); parts.push(grp); return grp;
   };
   // hologram armor: translucent fill + wireframe skin = blended mesh
-  const armor = (parent, geo, color, x=0, y=0, z=0, fill=0.20, wireOp=0.55) => {
+  const armor = (parent, geo, color, x=0, y=0, z=0, fill=0.42, wireOp=0.34) => {
     const m = new THREE.Group();
     m.add(solid(geo, color, fill), wire(geo, color, wireOp));
     m.position.set(x, y, z); parent.add(m); return m;
@@ -201,7 +215,7 @@ function ironSuit() {
   fp.bezierCurveTo(0.14, 0.375, -0.14, 0.375, -0.255, 0.30);
   const face = armor(helmet, new THREE.ExtrudeGeometry(fp,
     {depth:0.15, bevelEnabled:true, bevelThickness:0.045, bevelSize:0.035, bevelSegments:2, curveSegments:14}),
-    GOLD, 0, 1.63, 0.16, 0.58, 0.38);
+    GOLD, 0, 1.63, 0.16, 0.72, 0.26);
   // brow ridge + cheek seams + jaw line (panel lines)
   line(helmet, [[-0.26,1.86,0.36],[-0.12,1.905,0.41],[0.12,1.905,0.41],[0.26,1.86,0.36]], DEEP, 0.011);
   [-1,1].forEach(s=>{
@@ -239,7 +253,7 @@ function ironSuit() {
   /* TORSO — tapered chest, pec plates, abs, reactor */
   const torso = part([0,0,-0.7]);
   const chest = armor(torso, new THREE.CylinderGeometry(0.54,0.35,1.08,22,3), RED, 0,0.58,0, 0.26,0.40);
-  chest.scale.set(1.28,1,0.64);
+  chest.scale.set(1.42,1,0.68);
   [-1,1].forEach(s=>{
     const pec = armor(torso, new THREE.SphereGeometry(0.34,20,14), s<0?RED:DEEP, s*0.285,0.88,0.20,0.22,0.55);
     pec.scale.set(1.08,0.72,0.42); pec.rotation.z = -s*0.10;
@@ -272,22 +286,22 @@ function ironSuit() {
   /* ARMS + LEGS */
   [-1,1].forEach(s=>{
     const arm = part([s*1.5,0.35,0]);
-    const pauldron = armor(arm, new THREE.SphereGeometry(0.35,22,16), RED, s*0.80,1.04,0,0.20,0.55);
+    const pauldron = armor(arm, new THREE.SphereGeometry(0.38,22,16), RED, s*0.86,1.08,0,0.42,0.34);
     pauldron.scale.set(1.18,0.72,1.02);
     const pauldron2 = armor(arm, new THREE.SphereGeometry(0.27,20,14), GOLD, s*0.86,0.88,0.02,0.22,0.6);
     pauldron2.scale.set(1.08,0.58,0.95);
-    const upper = armor(arm, new THREE.CylinderGeometry(0.19,0.14,0.82,16), DEEP, s*0.94,0.44,0,0.28,0.45);
-    upper.rotation.z = s*0.10;
-    const elbow = armor(arm, new THREE.SphereGeometry(0.145,14,10), GOLD, s*0.99,0.0,0.01,0.3,0.7);
-    const fore = armor(arm, new THREE.CylinderGeometry(0.145,0.205,0.80,16), RED, s*1.04,-0.44,0.03,0.30,0.50);
-    fore.rotation.z = s*0.06;
+    const upper = armor(arm, new THREE.CylinderGeometry(0.20,0.145,0.84,16), DEEP, s*1.00,0.42,0,0.42,0.34);
+    upper.rotation.z = s*0.17;
+    const elbow = armor(arm, new THREE.SphereGeometry(0.15,14,10), GOLD, s*1.07,-0.02,0.02,0.46,0.42);
+    const fore = armor(arm, new THREE.CylinderGeometry(0.15,0.215,0.82,16), RED, s*1.14,-0.46,0.05,0.44,0.36);
+    fore.rotation.z = s*0.12;
     [0.68,0.30,-0.22,-0.62].forEach((y,i)=>{
       const band = ring(i<2?0.175:0.195, i%2?RED:GOLD, 0.009, 0.65);
       band.rotation.x=Math.PI/2; band.position.set(s*(0.90+ (0.68-y)*0.09), y, 0.02); arm.add(band);
     });
-    const hand = armor(arm, new THREE.SphereGeometry(0.16,14,10), GOLD, s*1.08,-0.96,0.06,0.28,0.65);
+    const hand = armor(arm, new THREE.SphereGeometry(0.165,14,10), GOLD, s*1.20,-0.98,0.08,0.46,0.4);
     hand.scale.set(0.9,1.12,0.9);
-    glowDisc(arm, s*1.08,-0.96,0.21, 0.075);   // repulsor palm
+    glowDisc(arm, s*1.20,-0.98,0.24, 0.08);   // repulsor palm
 
     const leg = part([s*0.9,-1.1,0]);
     const thigh = armor(leg, new THREE.CylinderGeometry(0.26,0.185,0.98,18), RED, s*0.34,-0.72,0,0.28,0.45);
@@ -305,6 +319,14 @@ function ironSuit() {
     toe.scale.set(1,0.55,1);
   });
 
+  /* extra armour detail: gold chest chevron, shoulder lights, shin guards */
+  line(torso, [[-0.62,0.72,0.30],[-0.30,0.60,0.40],[0,0.66,0.42],[0.30,0.60,0.40],[0.62,0.72,0.30]], GOLD, 0.014);
+  line(torso, [[-0.55,1.10,0.26],[0,1.18,0.34],[0.55,1.10,0.26]], BRIGHT, 0.010);
+  [-1,1].forEach(s=>{
+    glowDisc(torso, s*0.52, 1.02, 0.30, 0.035);
+    const guard = armor(torso, new THREE.BoxGeometry(0.34,0.52,0.10), GOLD, s*0.40,0.18,0.24,0.30,0.4);
+    guard.rotation.z = -s*0.14;
+  });
   /* particle dust — red/gold/cyan blended */
   let seed=987654; const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
   const dustCols=[[RED,0.45],[GOLD,0.35],[CYAN,0.20]];
@@ -374,8 +396,8 @@ function ironSuit() {
 
   const spinning = new Set(spin.map(s2 => s2.o));
   parts.forEach(partGrp => mergeStatic(partGrp, spinning));
-  g.scale.setScalar(0.80);
-  g.position.y = 0.18;
+  g.scale.setScalar(0.92);
+  g.position.y = 0.16;
   /* fx levels 0..1, driven by main.js suit-up sequence. Normal view:
      reactor/eyes fully lit, silhouette hidden, HUD rings faint. */
   const fx = {
@@ -456,17 +478,17 @@ function turbine() {
 export const MODELS = [
   { id: 'reactor', tab: 'ARC REACTOR', name: 'ARC REACTOR', sub: 'CLEAN ENERGY CORE',
     facts: ['Palladium-free core', '3 GJ per second output', 'Self-sustaining reaction'],
-    build: arcReactor, voice: ['arc reactor', 'reactor'] },
+    build: arcReactor, idle: 'spin', voice: ['arc reactor', 'reactor'] },
   { id: 'globe', tab: 'EARTH GLOBE', name: 'EARTH GLOBE', sub: 'ORBITAL DATA VIEW',
     facts: ['Surface data nodes', 'Live data arcs with travelling pulses', 'Satellite in inclined orbit'],
-    build: earthGlobe, voice: ['earth globe', 'globe', 'earth'] },
+    build: earthGlobe, idle: 'spin', voice: ['earth globe', 'globe', 'earth'] },
   { id: 'suit', tab: 'IRON SUIT', name: 'IRON SUIT', sub: 'MARK VII ARMOUR',
     facts: ['Exploded view available', 'Repulsor flight system', 'Chest arc reactor'],
-    build: ironSuit, voice: ['iron suit', 'suit', 'armour', 'armor'] },
+    build: ironSuit, idle: 'heroic', voice: ['iron suit', 'suit', 'armour', 'armor'] },
   { id: 'quorum', tab: 'QUORUM CLUSTER', name: 'QUORUM CLUSTER', sub: 'RAFT CONSENSUS · 5 NODES',
     facts: ['Leader Node B, term 1', 'Majority 3 of 5 to commit', 'Replication packets live'],
-    build: quorumCluster, voice: ['quorum cluster', 'quorum'] },
+    build: quorumCluster, idle: 'spin', voice: ['quorum cluster', 'quorum'] },
   { id: 'turbine', tab: 'TURBINE ENGINE', name: 'TURBINE ENGINE', sub: 'PROPULSION TEST RIG',
     facts: ['9-blade rotor', 'Counter-rotating shroud rings', 'Exhaust particle stream'],
-    build: turbine, voice: ['turbine engine', 'turbine', 'engine'] },
+    build: turbine, idle: 'spin', voice: ['turbine engine', 'turbine', 'engine'] },
 ];
