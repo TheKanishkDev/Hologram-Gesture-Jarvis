@@ -15,16 +15,16 @@ const matCache = new Map();
 function holoColor(color) {
   const c = new THREE.Color(color), hsl = {};
   c.getHSL(hsl);
-  if (hsl.s < 0.28) return new THREE.Color(CYAN);
-  return new THREE.Color().setHSL(hsl.h, Math.min(1, hsl.s + 0.25), 0.55);
+  if (hsl.s < 0.28) return new THREE.Color(0x3fa9cf);
+  return new THREE.Color().setHSL(hsl.h, Math.min(1, hsl.s + 0.2), 0.48);
 }
 function metalMat(color, rough = 0.3, metalness = 0.92, emissive = 0.04) {
   const key = `wire|${color}`;
   if (!matCache.has(key)) {
     const m = new THREE.MeshBasicMaterial({
       color: holoColor(color), wireframe: true, transparent: true,
-      opacity: 0.16, depthWrite: false,
-      blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
+      opacity: 0.09, depthWrite: false,
+      blending: THREE.AdditiveBlending, side: THREE.FrontSide });
     m.userData.holo = true;
     matCache.set(key, m);
   }
@@ -33,9 +33,9 @@ function metalMat(color, rough = 0.3, metalness = 0.92, emissive = 0.04) {
 function fillMat(color) {
   const key = `fill|${color}`;
   if (!matCache.has(key)) matCache.set(key, new THREE.MeshBasicMaterial({
-    color: holoColor(color), transparent: true, opacity: 0.025,
+    color: holoColor(color), transparent: true, opacity: 0.012,
     depthWrite: false, blending: THREE.AdditiveBlending,
-    side: THREE.DoubleSide }));
+    side: THREE.FrontSide }));
   return matCache.get(key);
 }
 const glowMat = (color, opacity) => new THREE.MeshBasicMaterial({
@@ -203,11 +203,11 @@ function arcReactor() {
 function earthGlobe() {
   const g = new THREE.Group(), spin = [], pulse = [], R = 1.55;
   const planet = new THREE.Group(); g.add(planet);
-  mesh(planet, new THREE.SphereGeometry(R, 36, 24), 0x10344d, 0, 0, 0, 0.42);
+  mesh(planet, new THREE.SphereGeometry(R, 24, 16), 0x10344d, 0, 0, 0, 0.42);
   // continent masses: clustered raised points + gold city lights
   const rnd = seeded(777), land = [], cities = [];
   const blobs = Array.from({length: 14}, () => [rnd()*Math.PI*2, Math.acos(2*rnd()-1), 0.35+rnd()*0.5]);
-  for (let i = 0; i < 5200; i++) {
+  for (let i = 0; i < 2400; i++) {
     const th = rnd()*Math.PI*2, ph = Math.acos(2*rnd()-1);
     let inside = false;
     for (const [bt,bp,br] of blobs) {
@@ -219,26 +219,26 @@ function earthGlobe() {
     land.push(x*1.004, y*1.004, z*1.004);
     if (rnd() < 0.05) cities.push(x*1.012, y*1.012, z*1.012);
   }
-  points(planet, land, 0x5fc8a0, 0.028, 0.7);
-  points(planet, cities, GOLD, 0.034, 0.8);
+  points(planet, land, 0x2fae8f, 0.02, 0.42);
+  points(planet, cities, GOLD, 0.026, 0.55);
   // graticule: thin lat/long lines only
   for (let i = 1; i < 6; i++) {
     const y = R*Math.cos(i/6*Math.PI), r = R*Math.sin(i/6*Math.PI);
     const lat = torus(planet, r, 0.004, CYAN, 0, y, 0, 0.4);
-    lat.rotation.x = Math.PI/2; lat.material = glowMat(CYAN, 0.20);
+    lat.rotation.x = Math.PI/2; lat.material = glowMat(CYAN, 0.10); lat.children.forEach(c => c.visible = false);
   }
   for (let i = 0; i < 8; i++) {
     const lon = torus(planet, R*1.002, 0.004, CYAN, 0, 0, 0, 0.4);
-    lon.rotation.y = i/8*Math.PI; lon.material = glowMat(CYAN, 0.16);
+    lon.rotation.y = i/8*Math.PI; lon.material = glowMat(CYAN, 0.08); lon.children.forEach(c => c.visible = false);
   }
   // atmosphere fresnel shell
   const atmo = new THREE.Mesh(new THREE.SphereGeometry(R*1.14, 48, 32),
     new THREE.ShaderMaterial({
       vertexShader: 'varying vec3 vN; void main(){ vN = normalize(normalMatrix * normal); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
-      fragmentShader: 'varying vec3 vN; void main(){ float f = pow(1.0 - abs(vN.z), 2.6); gl_FragColor = vec4(vec3(0.35,0.75,0.95), f * 0.85); }',
+      fragmentShader: 'varying vec3 vN; void main(){ float f = pow(1.0 - abs(vN.z), 2.6); gl_FragColor = vec4(vec3(0.18,0.52,0.78), f * 0.18); }',
       transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.BackSide }));
   g.add(atmo);
-  glowSprite(g, 0, 0, -0.4, 4.6, 0x2e7fb8, 0.20, pulse);
+  glowSprite(g, 0, 0, -0.4, 3.6, 0x1d6f9e, 0.08, pulse);
   spin.push({ o: planet, axis: 'y', speed: 0.10 });
   // data arcs with travelling pulses
   for (let i = 0; i < 8; i++) {
@@ -248,16 +248,16 @@ function earthGlobe() {
       .multiplyScalar(R*(1.28+rnd()*0.3));
     const curve = new THREE.QuadraticBezierCurve3(a, mid, b);
     const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(curve.getPoints(56)),
-      new THREE.LineBasicMaterial({ color: i%2?GOLD:CYAN, transparent: true, opacity: 0.75 }));
+      new THREE.LineBasicMaterial({ color: i%2?GOLD:CYAN, transparent: true, opacity: 0.38 }));
     g.add(line);
-    const pulseM = mesh(g, new THREE.SphereGeometry(0.04,12,10), GOLD, 0,0,0, 0.2);
-    glowSprite(pulseM, 0, 0, 0, 0.34, GOLD, 0.5, pulse);
+    const pulseM = mesh(g, new THREE.SphereGeometry(0.028,10,8), GOLD, 0,0,0, 0.2);
+    glowSprite(pulseM, 0, 0, 0, 0.22, GOLD, 0.16, pulse);
     spin.push({ o: pulseM, curve, speed: 0.10+rnd()*0.12, offset: rnd() });
   }
   // orbital ring + detailed satellite
   const orbit = new THREE.Group(); orbit.rotation.x = 1.15; orbit.rotation.z = 0.35; g.add(orbit);
   const oring = torus(orbit, 2.05, 0.012, STEEL, 0, 0, 0, 0.25);
-  oring.material = glowMat(CYAN, 0.45);
+  oring.material = glowMat(CYAN, 0.12); oring.children.forEach(c => c.visible = false);
   const sat = new THREE.Group(); sat.position.set(2.05, 0, 0); orbit.add(sat);
   mesh(sat, new THREE.CylinderGeometry(0.07,0.07,0.22,16), BRASS, 0,0,0, 0.25).rotation.z = Math.PI/2;
   [-1,1].forEach(s => {
