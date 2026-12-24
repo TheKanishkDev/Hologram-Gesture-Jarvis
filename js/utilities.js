@@ -1,4 +1,4 @@
-// Useful everyday utilities: voice timer/reminder, voice notes,
+// Useful everyday utilities: timer/reminder, notes,
 // live SoulSync + Quorum health. Pure helpers here; main.js owns DOM.
 
 const WORD_NUMBERS = {
