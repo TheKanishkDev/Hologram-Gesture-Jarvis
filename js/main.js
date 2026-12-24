@@ -1,6 +1,9 @@
 import * as THREE from 'three';
 import { MODELS } from './models.js';
-import { GestureEngine, permissionMessage, SwipeDetector } from './gestures.js';
+import { GestureEngine, permissionMessage, SwipeDetector, FistPullDetector } from './gestures.js';
+import { CITIES, ISS_URL, FLIGHTS_NOTE, subsolarPoint, isDaylight,
+  weatherCitiesUrl, parseCityWeather, parseISS, fmtLatLon, searchUrl,
+  KEYBOARD_ROWS, typeKey, dragScroll } from './live.js';
 import { ModeLock } from './mode-lock.js';
 import { ExpandGesture } from './expand-gesture.js';
 import { AppWindowManager, APP_OPEN_ANIMATION_MS } from './app-window.js';
@@ -619,6 +622,9 @@ function announceLine(text) {
 }
 
 function doBack() {
+  if (uiCollapsed) return setCollapsed(false, true);
+  if (deskVisible) return hideDesk(true);
+  if (liveVisible) return hideLive(true);
   if (statusVisible) return hideStatus(true);
   if (notesVisible) return hideNotes(true);
   if (expandMode) return exitExpand(true);
@@ -676,6 +682,7 @@ const gestures = new GestureEngine($('camera'), $('landmarks'), {
       hoverCandidate = -1;
       cardEls.forEach(el => { el.classList.remove('hover'); el.style.setProperty('--dwell', 0); });
       fistSince = 0; modeLock.mode = null; pinchFrozenScale = null;
+      dragWindow = null; dragScrollEl = null; fistPull.reset();
       if (dragCard >= 0) { cardPhys[dragCard].held = false;
         cardEls[dragCard].classList.remove('dragging'); dragCard = -1; }
       return;
@@ -795,6 +802,8 @@ const gestures = new GestureEngine($('camera'), $('landmarks'), {
     const gestureLabel =
       expandActive ? `${expandGesture.direction < 0 ? 'SHRINKING' : 'EXPANDING'} ${Math.round(view.targetScale * 100)}%`
       : twoHands ? 'BOTH HANDS · APART / TOGETHER'
+      : fistPull.armedDir === 'down' ? 'FIST · PULL DOWN = MINIMIZE'
+      : fistPull.armedDir === 'up' ? 'FIST · PULL UP = RESTORE'
       : h.fist && fistArmedAt ? `FIST · OPEN HAND = OPEN ${focusedName.toUpperCase()}`
       : openConfirmSince ? `OPENING ${focusedName.toUpperCase()}…`
       : h.fist ? 'FIST · FROZEN'
@@ -821,7 +830,16 @@ const gestures = new GestureEngine($('camera'), $('landmarks'), {
     if (h.pinch && !pinchDown && !twoHands && !swipePinchSuppress && now - lastPinchAt > 250 && modeLock.allows('pinch-grab')) {
       lastPinchAt = now;
       const el = hitEl?.closest('button');
-      if (el?.classList.contains('app-card') && expandedCard === null) {
+      const winHead = hitEl?.closest('[data-drag-window]');
+      const scrollBody = hitEl?.closest('.scroll-body');
+      if (winHead && !el) {
+        startWindowDrag($(winHead.dataset.dragWindow), cursor.tx, cursor.ty);
+        modeLock.acquire('pinch-carry');
+      } else if (scrollBody && !el) {
+        dragScrollEl = { el: scrollBody, startY: cursor.ty,
+          startScroll: scrollBody.scrollTop };
+        modeLock.acquire('pinch-carry');
+      } else if (el?.classList.contains('app-card') && expandedCard === null) {
         dragCard = +el.dataset.index; dragStartAt = now; dragMovedPx = 0;
         const c = cardPhys[dragCard], r = el.getBoundingClientRect();
         c.held = true; c.vx = c.vy = 0;
@@ -855,6 +873,18 @@ const gestures = new GestureEngine($('camera'), $('landmarks'), {
         dragCard = -1; lastPinchAt = now; modeLock.release('pinch-carry');
         pinchFrozenScale = null; expandSuppressUntil = now + 900;
       }
+    }
+    if (dragWindow) {
+      if (h.pinch) moveWindowDrag(cursor.tx, cursor.ty);
+      else { dragWindow = null; modeLock.release('pinch-carry');
+             expandSuppressUntil = now + 350; }
+    }
+    if (dragScrollEl) {
+      if (h.pinch) dragScrollEl.el.scrollTop = dragScroll(
+        dragScrollEl.startScroll, dragScrollEl.startY, cursor.ty,
+        dragScrollEl.el.scrollHeight - dragScrollEl.el.clientHeight);
+      else { dragScrollEl = null; modeLock.release('pinch-carry');
+             expandSuppressUntil = now + 350; }
     }
     // pinch-drag rotates: smoothed velocity of the filtered cursor, with a
     // deadzone so a still pinch holds the hologram perfectly steady.
@@ -896,6 +926,21 @@ const gestures = new GestureEngine($('camera'), $('landmarks'), {
       expandedCard === null && !hover;
     cursorEl.classList.toggle('grabbing', grabbingModel);
 
+
+    /* FIST PULL: fist near top pulled DOWN collapses the UI to
+       minimal; fist near bottom pulled UP restores it. Cancels the
+       fist app-open arm so the pull never opens an app. */
+    const pull = fistPull.push(h.palmRaw || h.palm, now,
+      h.fist && !twoHands && !expandActive,
+      dragCard >= 0 || pinchBtn !== null || !!dragWindow || !!dragScrollEl || !!dragWindow || !!dragScrollEl);
+    if (pull === 'down' && !uiCollapsed) {
+      fistArmedAt = 0; fistSince = 0; openConfirmSince = 0;
+      modeLock.release('fist'); setCollapsed(true, true);
+    } else if (pull === 'up' && uiCollapsed) {
+      fistArmedAt = 0; fistSince = 0; openConfirmSince = 0;
+      modeLock.release('fist'); setCollapsed(false, true);
+    }
+
     /* MIDDLE-TO-SIDE swipe switches hologram models (all five).
        Sir's exact rule: swipe counts ONLY when the hand starts near
        the middle of the screen and moves middle -> right (next) or
@@ -910,8 +955,8 @@ const gestures = new GestureEngine($('camera'), $('landmarks'), {
        swipe — the one exception is fist-freeze, where a FAST fist
        movement from the middle is a swipe and cancels the fist arm,
        while a fist held still still freezes/arms exactly as before. */
-    const swipeBlocked = hands.length !== 1 || expandActive ||
-      dragCard >= 0 || pinchBtn !== null ||
+    const swipeBlocked = uiCollapsed || hands.length !== 1 || expandActive ||
+      dragCard >= 0 || pinchBtn !== null || !!dragWindow || !!dragScrollEl ||
       (modeLock.mode !== null && modeLock.mode !== 'fist' &&
        modeLock.mode !== 'pinch-model');
     const swipeDir = swipeDetector.push(h.palmRaw || h.palm, now,
@@ -1337,6 +1382,178 @@ $('btn-status').addEventListener('click', () => {
   else { showStatus(true); }
 });
 
+/* ---------- LIVE GLOBE + DESK + COLLAPSE (sir, 2026-12-24) ----------
+   Real data only: Open-Meteo city weather, wheretheiss.at ISS,
+   true terminator, SoulSync/Quorum health. Flights have no free
+   CORS feed — stated honestly, never faked. */
+let liveVisible = false, liveTimer = null, liveBusy = false;
+let deskVisible = false, deskQuery = '';
+let uiCollapsed = false;
+const fistPull = new FistPullDetector();
+let dragWindow = null, dragScrollEl = null;
+
+function globeLive() {
+  const i = MODELS.findIndex(m => m.id === 'globe');
+  if (!modelCache.has(i)) {
+    const built = MODELS[i].build();
+    built.baseScale = built.group.scale.x || 1;
+    built.baseY = built.group.position.y || 0;
+    modelCache.set(i, built);
+  }
+  return modelCache.get(i).live;
+}
+async function refreshLive() {
+  if (liveBusy) return; liveBusy = true;
+  const sun = subsolarPoint();
+  globeLive()?.setSun(sun.lat, sun.lon);
+  $('live-flights').textContent = FLIGHTS_NOTE;
+  const jobs = [
+    fetch(ISS_URL, { cache: 'no-store' }).then(r => r.json()).then(j => {
+      const iss = parseISS(j);
+      if (!iss) throw new Error('iss');
+      globeLive()?.setISS(iss.lat, iss.lon);
+      if (iss.sun) globeLive()?.setSun(iss.sun.lat, iss.sun.lon);
+      $('live-iss').textContent =
+        `${fmtLatLon(iss.lat, iss.lon)} · ${iss.altKm} km up · ` +
+        `${iss.velKmh.toLocaleString('en-IN')} km/h` +
+        (iss.visibility ? ` · ${iss.visibility}` : '');
+    }).catch(() => { $('live-iss').textContent =
+      'ISS feed unreachable right now, sir.'; }),
+    fetch(weatherCitiesUrl(), { cache: 'no-store' }).then(r => r.json())
+      .then(j => {
+        const rows = parseCityWeather(j);
+        $('live-cities').innerHTML = rows.map(c => {
+          const day = isDaylight(c.lat, c.lon, sun);
+          return `<div class="live-row"><span class="live-dot ${day ? 'day' : 'night'}"></span>` +
+            `<strong>${c.name}</strong>` +
+            (c.temp == null ? '<span class="live-meta">UNREACHABLE</span>'
+              : `<span class="live-temp">${c.temp}°</span>` +
+                `<span class="live-meta">${day ? 'DAY' : 'NIGHT'} · HUM ${c.humidity}%<br>WIND ${c.wind} KM/H</span>`) +
+            `</div>`;
+        }).join('');
+      }).catch(() => { $('live-cities').innerHTML =
+        '<p class="util-note">Weather feed unreachable right now, sir.</p>'; }),
+    Promise.all(HEALTH_TARGETS.map(checkHealth)).then(results => {
+      $('live-systems').innerHTML = results.map(r =>
+        `<div class="live-row"><span class="status-dot ${r.state}"></span>` +
+        `<strong>${r.name}</strong><span class="live-meta">${r.label}` +
+        `${r.latencyMs != null ? ' · ' + Math.round(r.latencyMs) + 'ms' : ''}</span></div>`
+      ).join('');
+    }),
+  ];
+  await Promise.allSettled(jobs);
+  $('live-updated').textContent = 'UPDATED ' + new Date().toLocaleTimeString(
+    'en-IN', { hour: 'numeric', minute: '2-digit', second: '2-digit', hour12: true });
+  liveBusy = false;
+}
+function showLive(announce = false) {
+  liveVisible = true; $('live-card').hidden = false;
+  $('btn-live').classList.add('active');
+  const gi = MODELS.findIndex(m => m.id === 'globe');
+  if (currentIndex !== gi) selectModel(gi);
+  refreshLive();
+  clearInterval(liveTimer);
+  liveTimer = setInterval(refreshLive, 15000);
+  if (announce) announceLine('Live globe, sir — real weather, the ISS, and your systems.');
+}
+function hideLive(announce = false) {
+  liveVisible = false; $('live-card').hidden = true;
+  $('btn-live').classList.remove('active');
+  clearInterval(liveTimer);
+  if (announce) announceLine('Live globe hidden, sir.');
+}
+$('btn-live').addEventListener('click', () =>
+  liveVisible ? hideLive(true) : showLive(true));
+$('live-close').addEventListener('click', () => hideLive());
+$('live-refresh').addEventListener('click', refreshLive);
+
+/* Desk: hand keyboard -> Google / YouTube / Maps search. */
+function renderDeskQuery() {
+  const el = $('desk-query');
+  el.textContent = deskQuery || 'Type with your hand, sir…';
+  el.classList.toggle('empty', !deskQuery);
+}
+{
+  const keys = $('desk-keys');
+  KEYBOARD_ROWS.forEach(row => {
+    const div = document.createElement('div'); div.className = 'desk-row';
+    [...row].forEach(k => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.textContent = k;
+      b.addEventListener('click', () => {
+        deskQuery = typeKey(deskQuery, k); renderDeskQuery();
+      });
+      div.appendChild(b);
+    });
+    keys.appendChild(div);
+  });
+}
+function deskSearch(kind) {
+  const url = searchUrl(kind, deskQuery);
+  if (!url) { announceLine('Type something first, sir.'); return; }
+  openApp(kind === 'youtube' ? 'YouTube search'
+        : kind === 'maps' ? 'Maps search' : 'Google search', url);
+}
+document.querySelectorAll('#desk-actions [data-search]').forEach(b =>
+  b.addEventListener('click', () => deskSearch(b.dataset.search)));
+$('desk-space').addEventListener('click', () => {
+  deskQuery = typeKey(deskQuery, 'SPACE'); renderDeskQuery(); });
+$('desk-back').addEventListener('click', () => {
+  deskQuery = typeKey(deskQuery, 'BACK'); renderDeskQuery(); });
+$('desk-clear').addEventListener('click', () => {
+  deskQuery = typeKey(deskQuery, 'CLEAR'); renderDeskQuery(); });
+function showDesk(announce = false) {
+  deskVisible = true; $('desk-card').hidden = false;
+  $('btn-desk').classList.add('active'); renderDeskQuery();
+  if (announce) announceLine('Desk open, sir. Pinch-hold letters to type.');
+}
+function hideDesk(announce = false) {
+  deskVisible = false; $('desk-card').hidden = true;
+  $('btn-desk').classList.remove('active');
+  if (announce) announceLine('Desk hidden, sir.');
+}
+$('btn-desk').addEventListener('click', () =>
+  deskVisible ? hideDesk(true) : showDesk(true));
+$('desk-close').addEventListener('click', () => hideDesk());
+
+/* Collapse: fist at top pulled down minimizes the whole UI;
+   fist at bottom pulled up (or the pill) restores it. */
+function setCollapsed(on, announce = false) {
+  uiCollapsed = on;
+  document.body.classList.toggle('ui-collapsed', on);
+  $('collapsed-pill').hidden = !on;
+  if (announce) announceLine(on
+    ? 'Minimized, sir. Fist at the bottom, pull up to restore.'
+    : 'Welcome back, sir. Everything restored.');
+}
+$('collapsed-pill').addEventListener('click', () => setCollapsed(false, true));
+
+/* Drag windows by header + scroll panels — mouse and pinch share this. */
+function startWindowDrag(el, x, y) {
+  const r = el.getBoundingClientRect();
+  el.style.left = r.left + 'px'; el.style.top = r.top + 'px';
+  el.style.right = 'auto'; el.style.bottom = 'auto';
+  el.style.transform = 'none';
+  dragWindow = { el, dx: x - r.left, dy: y - r.top };
+}
+function moveWindowDrag(x, y) {
+  if (!dragWindow) return;
+  const el = dragWindow.el, r = el.getBoundingClientRect();
+  el.style.left = Math.max(-r.width + 90,
+    Math.min(innerWidth - 90, x - dragWindow.dx)) + 'px';
+  el.style.top = Math.max(0,
+    Math.min(innerHeight - 60, y - dragWindow.dy)) + 'px';
+}
+document.querySelectorAll('[data-drag-window]').forEach(head => {
+  head.addEventListener('pointerdown', e => {
+    if (e.target.closest('button')) return;
+    startWindowDrag($(head.dataset.dragWindow), e.clientX, e.clientY);
+  });
+});
+addEventListener('pointermove', e => moveWindowDrag(e.clientX, e.clientY));
+addEventListener('pointerup', () => { dragWindow = null; });
+
+
 function resetView(announce = false) {
   if (expandMode) exitExpand();
   view.rotY = 0; view.rotX = 0.08; view.targetScale = 1;
@@ -1457,7 +1674,15 @@ addEventListener('wheel', e => {
   else if (expandMode && view.targetScale <= 1.12) exitExpand(false, true);
 }, { passive: true });
 addEventListener('keydown', e => {
+  if (deskVisible && !e.metaKey && !e.ctrlKey && !e.altKey) {
+    if (e.key === 'Backspace') { deskQuery = typeKey(deskQuery, 'BACK'); renderDeskQuery(); return; }
+    if (e.key === 'Enter') { deskSearch('google'); return; }
+    if (e.key.length === 1) { deskQuery = typeKey(deskQuery, e.key.toUpperCase()); renderDeskQuery(); return; }
+  }
   if (e.key === 'Escape') {
+    if (uiCollapsed) setCollapsed(false, true);
+    else if (deskVisible) hideDesk();
+    else if (liveVisible) hideLive();
     if (expandMode) exitExpand(true);
     else if (weatherOpen) closeWeather();
     else if (expandedCard !== null) closeCard();
@@ -1525,6 +1750,9 @@ if (params.has('music')) showMusic();   // audit: music card (no autoplay)
 if (params.has('timer')) startTimer(Math.max(5, parseInt(params.get('timer')) || 300), params.get('label'), false);
 if (params.has('notes')) { if (params.get('notes')) notes = saveNotes(localStorage, addNote(notes, params.get('notes'))); showNotes(); }
 if (params.has('status')) showStatus();
+if (params.has('live')) showLive();
+if (params.has('desk')) { deskQuery = params.get('desk') || ''; showDesk(); }
+if (params.has('collapsed')) setCollapsed(true);
 const sessionStart = performance.now();
 const telEls = Object.fromEntries(['fps','tel-render','tel-fps-bar','tel-rot',
   'tel-scale','tel-scale-bar','rail-fps','rail-model','rail-scale','rail-rot',

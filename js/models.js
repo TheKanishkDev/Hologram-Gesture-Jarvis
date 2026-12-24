@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { CITIES, latLonToVec3, subsolarPoint } from './live.js';
 
 /* Film holograms: glowing wireframe/energy forms, NOT solid metal.
    Every form is an additive wireframe mesh over a faint translucent
@@ -266,7 +267,77 @@ function earthGlobe() {
   });
   glowSprite(sat, 0, 0, 0.1, 0.4, CYAN, 0.5, pulse);
   spin.push({ o: orbit, axis: 'z', speed: 0.22 });
-  return { group: g, spin, explode: null, pulse };
+  /* LIVE layer: real city markers, day/night terminator, ISS.
+     Markers sit in planet-local lat/lon space and rotate with it. */
+  planet.rotation.y = -77.2 * Math.PI / 180;   // Delhi faces sir first
+  const label = (text, color, scale) => {
+    const c = document.createElement('canvas'); c.width = 256; c.height = 64;
+    const x = c.getContext('2d');
+    x.font = '600 30px "Segoe UI", sans-serif'; x.textAlign = 'center';
+    x.fillStyle = color; x.fillText(text.toUpperCase(), 128, 42);
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: new THREE.CanvasTexture(c), transparent: true, opacity: 0.92,
+      depthWrite: false }));
+    sp.scale.set(scale, scale / 4, 1); return sp;
+  };
+  CITIES.forEach(city => {
+    const v = latLonToVec3(city.lat, city.lon, R * 1.02);
+    const dot = new THREE.Mesh(new THREE.SphereGeometry(0.022, 10, 8),
+      glowMat(GOLD, 0.95));
+    dot.position.set(v.x, v.y, v.z); planet.add(dot);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.05, 0.006, 6, 24),
+      glowMat(GOLD, 0.55));
+    ring.position.copy(dot.position);
+    ring.lookAt(v.x * 2, v.y * 2, v.z * 2); planet.add(ring);
+    const lb = label(city.name, '#ffd166', 0.62);
+    const lv = latLonToVec3(city.lat, city.lon, R * 1.16);
+    lb.position.set(lv.x, lv.y, lv.z); planet.add(lb);
+  });
+  // terminator: night hemisphere dimmed, dawn/dusk rim warm
+  const termMat = new THREE.ShaderMaterial({
+    uniforms: { sunDir: { value: new THREE.Vector3(0, 0, 1) } },
+    vertexShader: 'varying vec3 vN; void main(){ vN = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+    fragmentShader: `varying vec3 vN; uniform vec3 sunDir;
+      void main(){ float d = dot(normalize(vN), normalize(sunDir));
+        float night = smoothstep(0.12, -0.25, d);
+        float rim = pow(1.0 - abs(d), 6.0);
+        vec3 col = mix(vec3(0.0), vec3(0.01,0.03,0.10), night)
+                 + vec3(0.85,0.42,0.14) * rim * 0.35;
+        gl_FragColor = vec4(col, night * 0.55 + rim * 0.30); }`,
+    transparent: true, depthWrite: false });
+  const terminator = new THREE.Mesh(
+    new THREE.SphereGeometry(R * 1.008, 48, 32), termMat);
+  planet.add(terminator);
+  const sunGlow = glowSprite(planet, 0, 0, R * 1.3, 0.9, 0xffd166, 0.5, pulse);
+  // ISS marker + label, moved by live data
+  const iss = new THREE.Group(); planet.add(iss);
+  const issBody = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.035, 0.035),
+    glowMat(0xeafcff, 0.98)); iss.add(issBody);
+  [-1, 1].forEach(sd => {
+    const wing = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.005, 0.07),
+      glowMat(CYAN, 0.8));
+    wing.position.x = sd * 0.14; iss.add(wing);
+  });
+  glowSprite(iss, 0, 0, 0, 0.42, CYAN, 0.55, pulse);
+  const issLabel = label('ISS · LIVE', '#bfeaf5', 0.7);
+  issLabel.position.y = 0.16; iss.add(issLabel);
+  iss.visible = false;
+  const live = {
+    setSun(lat, lon) {
+      const v = latLonToVec3(lat, lon, 1);
+      termMat.uniforms.sunDir.value.set(v.x, v.y, v.z);
+      const sv = latLonToVec3(lat, lon, R * 1.3);
+      sunGlow.position.set(sv.x, sv.y, sv.z);
+    },
+    setISS(lat, lon) {
+      const v = latLonToVec3(lat, lon, R * 1.20);
+      iss.position.set(v.x, v.y, v.z);
+      iss.lookAt(v.x * 2, v.y * 2, v.z * 2);
+      iss.visible = true;
+    },
+  };
+  const sun0 = subsolarPoint(); live.setSun(sun0.lat, sun0.lon);
+  return { group: g, spin, explode: null, pulse, live };
 }
 
 /* ---------- IRON SUIT: sculpted armour plates, gunmetal joints ------- */
@@ -628,7 +699,7 @@ export const MODELS = [
     facts: ['Machined housing, copper coil ring', 'Live core with rotating teeth ring', 'Self-sustaining reaction'],
     build: arcReactor, idle: 'spin' },
   { id: 'globe', tab: 'EARTH GLOBE', name: 'EARTH GLOBE', sub: 'ORBITAL DATA VIEW',
-    facts: ['Solid planet, atmosphere shell', 'City lights and live data arcs', 'Satellite in inclined orbit'],
+    facts: ['Live weather cities + day/night terminator', 'Real ISS position, updated live', 'City markers at true coordinates'],
     build: earthGlobe, idle: 'spin' },
   { id: 'suit', tab: 'IRON SUIT', name: 'IRON SUIT', sub: 'MARK VII ARMOUR',
     facts: ['Exploded view available', 'Repulsor flight system', 'Chest arc reactor'],
