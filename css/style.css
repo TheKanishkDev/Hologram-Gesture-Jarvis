@@ -749,3 +749,117 @@ body.model-expanded #dock{transform:translateY(60px)}
 /* agent phases + streaming partial transcript (instant feedback) */
 body[data-voice-phase="idle"] #listening-chip{color:var(--teal)}
 #transcript.partial{color:var(--muted)}
+
+/* ===== ADVANCED FILM HUD LAYER (sir, 2026-12-24) =====
+   Depth, reticle, telemetry, engineering detail. Transform/opacity
+   only, no blur filters; perf-low + reduced-motion switch it off. */
+/* layered depth: fine blueprint grid + centre glow + floor falloff */
+body::before{background:
+  radial-gradient(ellipse 58% 46% at 50% 44%,rgba(111,195,216,.10),transparent 68%),
+  radial-gradient(ellipse 90% 34% at 50% 108%,rgba(217,164,65,.07),transparent 70%),
+  linear-gradient(rgba(111,195,216,.045) 1px,transparent 1px),
+  linear-gradient(90deg,rgba(111,195,216,.045) 1px,transparent 1px),
+  linear-gradient(rgba(111,195,216,.02) 1px,transparent 1px),
+  linear-gradient(90deg,rgba(111,195,216,.02) 1px,transparent 1px);
+  background-size:auto,auto,180px 180px,180px 180px,36px 36px,36px 36px}
+#vignette{background:
+  radial-gradient(ellipse at 50% 44%,transparent 52%,rgba(2,4,7,.88) 100%),
+  linear-gradient(180deg,rgba(2,4,7,.35),transparent 18%,transparent 82%,rgba(2,4,7,.5))}
+/* corner brackets framing the whole viewport */
+#hud-frame{position:fixed;inset:10px;z-index:3;pointer-events:none}
+#hud-frame i{position:absolute;width:34px;height:34px;border:1px solid rgba(159,216,232,.5)}
+#hud-frame i:nth-child(1){top:0;left:0;border-right:none;border-bottom:none}
+#hud-frame i:nth-child(2){top:0;right:0;border-left:none;border-bottom:none}
+#hud-frame i:nth-child(3){bottom:44px;left:0;border-right:none;border-top:none}
+#hud-frame i:nth-child(4){bottom:44px;right:0;border-left:none;border-top:none}
+/* centre reticle behind the hologram, phase-reactive */
+#reticle{position:fixed;left:50%;top:46%;width:min(72vmin,760px);aspect-ratio:1;
+  transform:translate(-50%,-50%);z-index:2;pointer-events:none;opacity:.8;
+  transition:opacity .6s}
+#reticle .ring{position:absolute;border-radius:50%;border:1px solid rgba(111,195,216,.16)}
+#reticle .r1{inset:0;border-style:dashed;animation:ret-spin 90s linear infinite}
+#reticle .r2{inset:11%;border-color:rgba(111,195,216,.11);animation:ret-spin-r 70s linear infinite}
+#reticle .r3{inset:24%;border-color:rgba(217,164,65,.13)}
+#reticle .ticks{position:absolute;inset:4.5%;border-radius:50%;
+  background:repeating-conic-gradient(from 0deg,rgba(159,216,232,.4) 0deg .7deg,transparent .7deg 15deg);
+  -webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 11px),#000 calc(100% - 10px));
+          mask:radial-gradient(farthest-side,transparent calc(100% - 11px),#000 calc(100% - 10px));
+  animation:ret-spin 140s linear infinite}
+#reticle .cross{position:absolute;inset:0;
+  background:linear-gradient(rgba(111,195,216,.10),rgba(111,195,216,.10)) center/1px 26px no-repeat,
+             linear-gradient(rgba(111,195,216,.10),rgba(111,195,216,.10)) center/26px 1px no-repeat}
+@keyframes ret-spin{to{transform:rotate(360deg)}}
+@keyframes ret-spin-r{to{transform:rotate(-360deg)}}
+body[data-voice-phase="listening"] #reticle{opacity:1}
+body[data-voice-phase="listening"] #reticle .r3{border-color:rgba(217,164,65,.45);
+  box-shadow:0 0 42px rgba(217,164,65,.12) inset}
+body[data-voice-phase="thinking"] #reticle .ticks{animation-duration:9s}
+body[data-voice-phase="speaking"] #reticle .r2{border-color:rgba(159,216,232,.4)}
+body.model-expanded #reticle,body.model-expanded #hud-frame,
+body.model-expanded .telemetry{opacity:0}
+/* slow scan sweep across the stage */
+#scan-sweep{position:fixed;left:0;right:0;top:0;height:120px;z-index:2;pointer-events:none;
+  background:linear-gradient(180deg,transparent,rgba(111,195,216,.05) 70%,rgba(159,216,232,.13));
+  border-bottom:1px solid rgba(159,216,232,.16);
+  transform:translateY(-130px);animation:scan 11s ease-in-out infinite}
+@keyframes scan{0%,55%{transform:translateY(-130px);opacity:0}
+  62%{opacity:1}88%,100%{transform:translateY(105vh);opacity:0}}
+/* telemetry rails: real readouts, mono micro-type */
+.telemetry{position:fixed;bottom:76px;z-index:5;width:196px;pointer-events:none;
+  font-family:ui-monospace,Consolas,monospace;transition:opacity .6s}
+#telemetry-left{left:30px}#telemetry-right{right:30px;text-align:right}
+.tel-head{font-size:8.5px;letter-spacing:.44em;color:var(--muted);
+  border-bottom:1px solid rgba(111,195,216,.22);padding-bottom:6px;margin-bottom:8px}
+.tel-row{display:flex;justify-content:space-between;gap:12px;padding:3.5px 0;font-size:9.5px}
+#telemetry-right .tel-row{flex-direction:row-reverse}
+.tel-row span{letter-spacing:.3em;color:var(--muted)}
+.tel-row strong{font-weight:500;letter-spacing:.1em;color:var(--ink);white-space:nowrap}
+#tel-agent{color:var(--gold)}
+.tel-bar{height:2px;background:rgba(111,195,216,.14);margin-top:8px;overflow:hidden}
+.tel-bar span{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--cyan),var(--gold));
+  transition:width .5s cubic-bezier(.2,.8,.25,1)}
+@media (max-width:1250px){.telemetry{display:none}}
+/* voice waveform: phase-coded equaliser in the voice bar */
+#voice-wave{display:flex;align-items:center;gap:3px;height:16px;flex:none}
+#voice-wave i{width:2px;height:4px;background:var(--muted);opacity:.55;
+  transform-origin:center;transition:background .3s}
+body[data-voice-phase="listening"] #voice-wave i{background:var(--gold);opacity:1;
+  animation:wave 1s ease-in-out infinite}
+body[data-voice-phase="thinking"] #voice-wave i{background:var(--teal);opacity:.9;
+  animation:wave 1.7s ease-in-out infinite}
+body[data-voice-phase="speaking"] #voice-wave i{background:#fff;opacity:1;
+  animation:wave .62s ease-in-out infinite}
+#voice-wave i:nth-child(2){animation-delay:.12s}#voice-wave i:nth-child(3){animation-delay:.24s}
+#voice-wave i:nth-child(4){animation-delay:.36s}#voice-wave i:nth-child(5){animation-delay:.24s}
+#voice-wave i:nth-child(6){animation-delay:.12s}#voice-wave i:nth-child(7){animation-delay:.05s}
+@keyframes wave{50%{transform:scaleY(3.4)}}
+/* app plates: corner ticks + top highlight + deeper hover */
+.app-card{background:linear-gradient(180deg,rgba(16,30,44,.86),rgba(5,10,16,.80) 62%);
+  box-shadow:inset 0 1px 0 rgba(159,216,232,.16),0 14px 34px rgba(0,0,0,.42);
+  transition:border-color .2s,box-shadow .25s,left .9s cubic-bezier(.16,1,.3,1),top .9s cubic-bezier(.16,1,.3,1)}
+.app-card .card-inner::before,.app-card .card-inner::after{content:"";position:absolute;
+  width:9px;height:9px;border:1px solid color-mix(in srgb,var(--accent) 65%,transparent);
+  pointer-events:none}
+.app-card .card-inner::before{top:4px;right:4px;border-left:none;border-bottom:none}
+.app-card .card-inner::after{bottom:4px;right:4px;border-left:none;border-top:none}
+.app-card:hover,.app-card.hover{box-shadow:inset 0 1px 0 rgba(159,216,232,.3),
+  0 18px 42px rgba(0,0,0,.5),0 0 26px rgba(111,195,216,.20)}
+.app-card.focused{box-shadow:inset 0 1px 0 rgba(217,164,65,.4),
+  0 18px 46px rgba(0,0,0,.55),0 0 34px rgba(217,164,65,.28)}
+/* dock: lit top edge, segment ticks */
+#dock-row{box-shadow:0 -1px 0 rgba(159,216,232,.10),0 -18px 44px rgba(0,0,0,.45)}
+#dock-row button{position:relative}
+#dock-row button.active::after{content:"";position:absolute;left:50%;top:5px;width:4px;height:4px;
+  margin-left:-2px;border-radius:50%;background:var(--gold);box-shadow:0 0 9px var(--gold)}
+/* title + panels: finer engineering finish */
+#title-block h1{text-shadow:0 0 22px rgba(111,195,216,.5),0 0 60px rgba(111,195,216,.22)}
+.panel{box-shadow:inset 0 1px 0 rgba(159,216,232,.12),0 18px 44px rgba(0,0,0,.42)}
+#initialize{box-shadow:inset 0 1px 0 rgba(217,164,65,.25),0 34px 90px rgba(0,0,0,.65),
+  0 0 70px rgba(111,195,216,.10)}
+#camera-box{box-shadow:0 16px 40px rgba(0,0,0,.5),inset 0 0 0 1px rgba(159,216,232,.08)}
+body.perf-low #reticle .ring,body.perf-low #reticle .ticks,
+body.perf-low #scan-sweep,body.perf-low #voice-wave i{animation:none}
+body.perf-low #scan-sweep{display:none}
+@media (prefers-reduced-motion:reduce){
+  #reticle .ring,#reticle .ticks,#scan-sweep,#voice-wave i{animation:none}
+  #scan-sweep{display:none}}
