@@ -1,19 +1,27 @@
 # Hologram Gesture Jarvis — Standalone
 
-Top-level static web version of sir's Hologram Gesture Jarvis, built so
-Chrome can grant camera + microphone directly to the page (the Muse Space
-runs in an iframe without camera/microphone delegation, so permissions fail
-there with `NotAllowedError`).
+Top-level static web version of sir's Hologram Gesture Jarvis: the
+visual face. Hand gestures run in the browser (camera only — the page
+never asks for microphone permission); voice, brain and Kokoro TTS run
+in the local Jarvis agent on sir's PC, connected over
+`ws://127.0.0.1:8765/ws?token=jarvis-local` (`js/agent-client.js`).
+The hologram renders the agent's listening/thinking/speaking state and
+streaming transcript instantly and executes his actions on receipt;
+gesture/dock actions are reported back as intents. Hands and mouse
+work fully when the agent is offline (banner + RETRY; start
+`run-jarvis.ps1` on the PC). The old in-browser speech recognition,
+browser TTS and in-page brain were removed 2026-12-24 — dated sections
+below describing them are history.
 
 ## Run / deploy
 
 No build step, no backend, no dependencies to install. Deploy this folder
 as-is on any static host (Vercel / GitHub Pages). `vercel.json` already sets
-`Permissions-Policy: camera=(self), microphone=(self)`.
+`Permissions-Policy: camera=(self), microphone=()`.
 
 Local test: `python3 -m http.server 8000` then open
 `http://localhost:8000` in Chrome (localhost is a secure context, so
-camera/mic work). Opening via `file://` will NOT get camera/mic.
+camera works). Opening via `file://` will NOT get camera.
 
 ## Features
 
@@ -23,14 +31,15 @@ camera/mic work). Opening via `file://` will NOT get camera/mic.
   (PINCH/FIST/OPEN never flicker), sticky card focus with dwell bar,
   cursor trail, always-visible GESTURE GUIDE panel, live status chip
   saying the detected gesture and what happens next
-- Voice/fist "open mail/Chrome/..." opens the PROPER app directly in
+- Agent/fist "open mail/Chrome/..." opens the PROPER app directly in
   ANOTHER tab via window.open (Jarvis page stays open) with a smooth
-  cinematic transition — no primed app window. Gesture/voice opens
+  transition flash (non-blocking — the tab opens immediately, no
+  animation delay). Gesture/agent opens
   rely on popups being allowed for this site once (hinted on the
   INITIALIZE screen); reopening an app focuses its tab while
   reachable. If Chrome blocks, Jarvis says so, shows one-time
   allow-popups guidance and pulses the card OPEN button (real click).
-  ASR aliases included (mails/mirror, crome, you tube, soul sink, forum)
+  App/model aliases resolve agent action targets (gmail, globe, suit…)
 - Pinch-grab-carry cards (Hand-Space pattern from viral Jarvis builds):
   pinch a floating card, carry it through the air, release to drop,
   throw it and it flies with inertia and bounces; quick pinch expands.
@@ -40,31 +49,18 @@ camera/mic work). Opening via `file://` will NOT get camera/mic.
   YouTube, WhatsApp, SoulSync, Quorum, GitHub, LinkedIn, Spotify.
   Hover/pinch/dwell focuses a card; fist freezes cursor/focus, opening the hand opens the proper app directly
   proper app opens in its own tab (Jarvis stays open)
-- Holograms: Arc Reactor, Earth Globe, Iron Suit (exploded view),
-  Quorum Cluster, Turbine Engine, Human Avatar (particle human that
-  breathes and pulses while Jarvis speaks) — every model switchable by
+- Holograms (five): Arc Reactor, Earth Globe, Iron Suit (exploded
+  view), Quorum Cluster, Turbine Engine — every model switchable by
   voice ("show the globe", "iron suit", "quorum cluster", "turbine",
-  "arc reactor", "Jarvis, switch to human"). Switching to human enters
-  Human Conversation Mode: cards/panels/tabs sweep away, screen goes
-  clean with only the avatar (larger, facing you), listening line and a
-  small hint; say "show cards" / "back", switch model, "open mail", or
-  press Esc to bring the full HUD back
-- Human formation: on "switch to human" everything sweeps away and the
-  avatar FORMS from scattered swirling particles converging into the
-  human silhouette (~1.8s), then settles stable; leaving human dissolves
-  back into particles. Particle mouth visibly opens/closes in sync while
-  Jarvis speaks; idle is a calm closed line
-- Weather from his hand: say "show me the weather" (clean or normal
-  mode) — the avatar raises its arm and a glass weather card sweeps in
-  from his hand with live Open-Meteo data (browser location if granted,
-  else New Delhi clearly labelled), spoken summary; "close weather",
-  swipe or Esc dismisses it back toward the hand
-- General conversation: anything that is not a command gets a real
-  Jarvis reply (free Pollinations text API, no key, 7s timeout; rich
-  local fallback brain if unavailable) — greetings, jokes, motivation,
-  SoulSync/Quorum/Google, follow-ups; commands always take priority.
-  Replies are short, spoken in the closest calm British male voice,
-  address sir, and show in the transcript while the mouth moves
+  "arc reactor"), by dock tab, or by middle-to-side swipe. Voice and
+  hands only
+- Weather: say "show me the weather" — a glass weather card sweeps in
+  with live Open-Meteo data (browser location if granted, else New
+  Delhi clearly labelled), spoken summary; "close weather", swipe or
+  Esc dismisses it
+- General conversation happens in the local PC agent; the hologram
+  shows his phase (listening/thinking/speaking) and streaming partial
+  transcript and reply text (Kokoro voice on the PC)
 - Expand / shrink gesture: bring BOTH hands and move them apart to
   expand big in one apart pass; move them together to shrink back in one pass. No fist
   or finger pose needed. The size reached STAYS when hands stop or
@@ -72,19 +68,27 @@ camera/mic work). Opening via `file://` will NOT get camera/mic.
   (cumulative), together shrinks from there. Past the threshold the HUD
   sweeps away (clean screen) and app cards move INSIDE the hologram
   (3x3 orbit), pinch opens the proper app directly. Shrinking below the
-  threshold, voice "shrink/back", any-shape swipe, or Esc exits
+  threshold, voice "shrink/back", middle-to-side swipe, or Esc exits
 - MediaPipe Hands gestures: fingertip cursor, pinch focus/click, pinch
   the hologram itself to grab it (particles open while held, pinch-drag
   rotates, release settles), two-hand expand/shrink (apart grows, together shrinks, size held between passes), pinch-hold button confirm (no dwell-click),
-  fist-freeze→open-hand proper app launch, any-shape swipe (open/half/fist/
-  pointing/back-of-hand — raw palm-centroid velocity+travel, return-stroke
-  guard) left/right in the air to switch holograms (all six; card/weather
-  open → swipe closes that instead; slow pointing never triggers, pinch and
-  two-hand expand block it while they own tracking), visible gesture chip
-- Voice commands (webkitSpeechRecognition, continuous + auto-restart,
-  LISTENING chip, live transcript): "open mail/Chrome/YouTube…",
-  "close", "open app", model switching, "show me the weather",
-  "show cards", time/date, explode, fullscreen
+  fist-freeze→open-hand proper app launch, middle-to-side swipe in any
+  hand shape (open/half/fist/pointing/back-of-hand) to switch holograms
+  (all five): a swipe counts ONLY when the hand starts near the middle
+  of the screen and moves middle → right (next) or middle → left
+  (previous) — the return stroke back to the middle never counts, a
+  movement starting from a side never counts, and after a swipe the
+  hand must re-enter the middle and settle briefly (~200ms) before the
+  next swipe arms (center zone x 0.38–0.62, side thresholds x ≤ 0.30 /
+  x ≥ 0.70 in mirrored screen coords, raw palm-centroid velocity+travel
+  guards). Card/weather open → swipe closes that instead; slow pointing
+  never triggers, pinch and two-hand expand block it while they own
+  tracking. Visible gesture chip
+- Agent actions (`open_app`, `model`, `suit_up`, `explode`,
+  `assemble`, `weather`, `music`, `timer`, `note`, `status`,
+  `expand`, `shrink`, `back`) execute synchronously on receipt
+  (unknown actions are dropped); reconnect backoff starts at 250ms,
+  no polling
 - Mouse/keyboard fallback, adaptive quality for smooth 60fps feel
 - Camera video never leaves the device
 - Suit-Up mode (2026-12-24): say "Jarvis, suit up", click SUIT UP, or
@@ -111,15 +115,14 @@ Built for Kanishka Gupta.
 
 
 ## Intention fixes (2026-12-23 night)
-- Opens on arc-reactor HUD + cards; human avatar NEVER auto-appears —
-  only "switch to human" or the HUMAN tab.
+- Opens on arc-reactor HUD + cards.
 - Pointing (index up, rest folded) is never a fist; fist needs the index
   folded too. Cursor tracks the fingertip while pointing.
 - ONE tracking at a time: pinch-carry / pinch-model / fist / expand each
   lock out every other gesture until released.
 - Voice: listen → analyze → act. Only complete utterances, intent must be
   clear, ambiguous hearing asks sir yes/no first. Natural pace (rate 1.09,
-  pitch 1.0), most human voice preferred, short crisp replies.
+  pitch 1.0), most natural voice preferred, short crisp replies.
 - Expand gesture simplified (2026-12-23 late): no fist arming, no finger
   pose — both hands apart expands, together shrinks, cumulative across
   passes, size held on hand removal. No two-hand pinch zoom.
@@ -139,15 +142,15 @@ Built for Kanishka Gupta.
   window), "sir" at most once per reply and not in consecutive
   replies, repeated-phrase dedupe, conversation memory, calm witty
   British-butler persona with Hinglish understanding.
-- Everything by hand: big dock targets (PREV/NEXT, WEATHER, HUMAN,
-  BACK, SUIT UP, MUSIC, EXPLODE, TIMER with 1/5/10/25m chips, NOTES
+- Everything by hand: big dock targets (PREV/NEXT, WEATHER, BACK,
+  SUIT UP, MUSIC, EXPLODE, TIMER with 1/5/10/25m chips, NOTES
   with a pinch hand-keyboard, STATUS) — point + pinch-hold, no
   mouse or voice required.
 
 
 ## Clean cinematic UI + free-form voice (2026-12-24)
-One slim dock (hologram tabs + suit/music/timer/notes/status/weather/
-human + ⋯ menu for gestures/voice/explode/back/reset/fullscreen/guide/
+One slim dock (hologram tabs + suit/music/timer/notes/status/weather
++ ⋯ menu for gestures/voice/explode/back/reset/fullscreen/guide/
 info/help). Systems, model info and gesture guide are on-demand only.
 Small orbit cards, hero hologram centre stage, ember-gold glow.
 Voice is free-form: speak naturally in English/Hinglish ("mail khol do",
