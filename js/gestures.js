@@ -300,31 +300,116 @@ export const mapCursor = p => ({ x: remap(p.x, 0.14, 0.86), y: remap(p.y, 0.10, 
    counts, so normal hand movement never triggers an action. */
 const HOLD_MS = { pinch: 90, fist: 200, openHand: 200, point: 40 };
 
-/* Open-hand air swipe decision — pure, so guide behaviour is testable.
-   Sir: swipe was missing. Causes fixed: it demanded EVERY frame open
-   (one misread frame killed it), 0.22 frame-widths of palm travel, and
-   a strict 2:1 horizontal ratio. Now: >=75% open frames with the hand
-   open at the end, 0.15 travel, 1.5:1 ratio, and either swipe velocity
-   or a long deliberate travel. Direction consistency still stops a
-   wiggle / return-to-centre from firing. Pointing/pinch/fist trails
-   (open=false throughout) never qualify. dx>0 = swipe right = next. */
-export function swipeDirection(trail, now) {
-  if (!trail || trail.length < 5) return 0;
-  const openRatio = trail.filter(p => p.open).length / trail.length;
-  if (openRatio < 0.75 || !trail[trail.length - 1].open) return 0;
-  const first = trail[0], last = trail[trail.length - 1];
-  const dx = last.x - first.x, dy = last.y - first.y;
-  const dtMs = Math.max(1, last.t - first.t);
-  let same = 0, segs = 0;
-  for (let i = 1; i < trail.length; i++) {
-    const sx = trail[i].x - trail[i-1].x;
-    if (Math.abs(sx) > 0.004) { segs++; if (Math.sign(sx) === Math.sign(dx)) same++; }
+/* ANY-SHAPE air swipe decision — pure, so guide behaviour is testable.
+   Sir (2026-12-24): "sirf palm se swipe na ho, haath kisi bhi tareeke
+   se swipe karun toh swipe hona chahiye" — swipe kabhi kaam karta tha
+   kabhi nahi. Root causes: it demanded a confirmed OPEN hand (200ms
+   pose hold + votes + 120ms settle, so a natural fast swipe was over
+   before it ever armed), >=75% open frames, and it measured the
+   One-Euro-FILTERED palm, whose smoothing/deadzone ate fast travel.
+   Now pose is irrelevant — open, half-open, fist, pointing, back of
+   hand all count. Only kinematics decide, on the RAW palm/wrist
+   centroid: enough horizontal travel, swipe velocity, horizontal
+   dominance, and direction efficiency (net travel vs total path, so
+   wiggles never fire). Slow pointing drift fails velocity. Pinch-drag
+   / two-hand expand / mode locks are gated by the caller (detector
+   `blocked`), never by pose. dx>0 = swipe right = next. */
+export function swipeDirection(trail, now, opts = {}) {
+  const peakMin = opts.peakMin ?? 0.55, avgMin = opts.avgMin ?? 0.50;
+  if (!trail || trail.length < 4) return 0;
+  const last = trail[trail.length - 1];
+  if (now !== undefined && now - last.t > 140) return 0;   // stale trail
+  // Try every segment ending at the latest point: a swipe often starts
+  // after slow positioning movement, so the whole window is the wrong
+  // unit — the fast consistent run inside it is the swipe.
+  for (let s = 0; s <= trail.length - 4; s++) {
+    const first = trail[s];
+    const dtMs = last.t - first.t;
+    if (dtMs > 520) continue;
+    if (dtMs < 70) break;
+    const dx = last.x - first.x, dy = last.y - first.y;
+    const adx = Math.abs(dx);
+    if (adx < 0.13) continue;
+    if (adx < Math.abs(dy) * 1.35) continue;               // mostly horizontal
+    const avgVel = adx / dtMs * 1000;                      // frame-widths / s
+    if (!(avgVel >= avgMin || (adx >= 0.28 && avgVel >= avgMin - 0.10))) continue;
+    let path = 0, peakVel = 0;
+    for (let i = s + 1; i < trail.length; i++) {
+      path += Math.abs(trail[i].x - trail[i - 1].x);
+      // Peak velocity over >=50ms sub-segments (single-frame landmark
+      // jumps must not read as swipe speed).
+      for (let j = s; j < i; j++) {
+        const d = trail[i].t - trail[j].t;
+        if (d >= 50) {
+          peakVel = Math.max(peakVel,
+            Math.abs(trail[i].x - trail[j].x) / d * 1000);
+          break;
+        }
+      }
+    }
+    if (path > 0 && adx / path < 0.62) continue;           // wiggle / reversal
+    if (peakVel < peakMin) continue;                       // never actually fast
+    return dx > 0 ? 1 : -1;
   }
-  if (segs && same / segs < 0.65) return 0;
-  const adx = Math.abs(dx);
-  if (adx > 0.15 && adx > Math.abs(dy) * 1.5 &&
-      (adx / dtMs > 0.00042 || adx > 0.27)) return dx > 0 ? 1 : -1;
   return 0;
+}
+
+/* Stateful swipe detector: cooldown + RETURN-STROKE guard. After a
+   swipe fires, bringing the hand back to centre is itself a fast
+   opposite movement — without this guard it flipped the model straight
+   back, so the swipe looked like it "didn't work". The detector stays
+   disarmed until the hand actually slows (a real pause between
+   swipes) or a generous timeout, and never accumulates trail while
+   disarmed or blocked. One swipe = one change, every time. */
+export class SwipeDetector {
+  constructor() { this.reset(); }
+  reset() {
+    this.trail = []; this.prev = null;
+    this.needSlow = false; this.slowSince = null;
+    this.lastFireAt = -Infinity;
+  }
+  /* p = raw palm centroid {x,y}; blocked = pinch / two hands / a mode
+     lock owns tracking (exclusive tracking preserved). pointing raises
+     the velocity bar: a pointing hand legitimately traverses the screen
+     to reach cards, so only a genuinely fast pointing flick swipes —
+     every other shape swipes at the normal bar. Returns -1/0/1. */
+  push(p, now, blocked = false, pointing = false) {
+    let vel = 0;
+    if (this.prev && now > this.prev.t)
+      vel = Math.hypot(p.x - this.prev.x, p.y - this.prev.y) /
+            (now - this.prev.t) * 1000;
+    this.prev = { x: p.x, y: p.y, t: now };
+    if (blocked) { this.trail = []; return 0; }
+    if (this.needSlow) {
+      /* Re-arm only on a SUSTAINED pause (>=180ms slow): at a natural
+         swipe turnaround the hand momentarily slows before the return
+         stroke — that brief dip must not re-arm, or the return flips
+         the model back (caught in ease-in-out simulation). */
+      if (vel < 0.22) {
+        if (this.slowSince === null) this.slowSince = now;
+      } else this.slowSince = null;
+      if ((this.slowSince !== null && now - this.slowSince >= 180) ||
+          now - this.lastFireAt > 1600) {
+        this.needSlow = false; this.slowSince = null;
+        this.trail = [{ x: p.x, y: p.y, t: now }];
+      }
+      return 0;
+    }
+    /* No fixed cooldown: needSlow already proves the previous motion
+       ended, and a time gate here ate the trail of a deliberate quick
+       second swipe after a pause (caught in tests). */
+    this.trail.push({ x: p.x, y: p.y, t: now });
+    while (this.trail.length && now - this.trail[0].t > 560)
+      this.trail.shift();
+    const dir = swipeDirection(this.trail, now,
+      pointing ? { peakMin: 0.85, avgMin: 0.65 } : {});
+    if (dir !== 0) {
+      this.trail = [];
+      this.needSlow = true;
+      this.lastFireAt = now;
+    }
+    return dir;
+  }
 }
 
 /* One hand's gesture state machine (hysteresis + hold times). Used for
@@ -505,10 +590,15 @@ export class HandStabilizer {
         h.cursor = mapCursor(cur);
       }
     }
+    /* Raw (unfiltered) palm centroid for swipe kinematics: the filtered
+       palm's smoothing/deadzone/outlier rejection eats exactly the fast
+       travel a swipe is made of. Filtered palm still drives expand. */
+    h.palmRaw = { ...h.palm };
     h.palm = this.palmF.update(h.palm, t);
 
     if (hands[1]) {
       this.g2.update(hands[1], now);
+      hands[1].palmRaw = { ...hands[1].palm };
       hands[1].palm = this.palm2F.update(hands[1].palm, t);
     }
     return hands;

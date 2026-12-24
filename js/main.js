@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { MODELS } from './models.js';
-import { GestureEngine, permissionMessage, swipeDirection } from './gestures.js';
+import { GestureEngine, permissionMessage, SwipeDetector } from './gestures.js';
 import { VoiceEngine } from './voice.js';
 import { converse, extractIntent, localReply } from './brain.js';
 import { analyzeIntent } from './intent.js';
@@ -713,10 +713,11 @@ let lastHandSeenAt = 0, lastHoverCardEl = null; const nowMs = () => performance.
 let pinchDown = false, lastPinchAt = 0, dwellEl = null, dwellSince = 0,
     hoverCandidate = -1, hoverSince = 0, prevCursorPx = null, rotVel = { x: 0, y: 0 },
     zoomDistSmooth = null,
-    lastSwipeAt = 0, prevPalmX = null, prevTwoHand = null, compressing = false,
+    prevTwoHand = null, compressing = false,
     fistSince = 0, fistArmedAt = 0, lastFistTriggerAt = 0, expandSuppressUntil = 0,
-    openConfirmSince = 0, openHandSince = 0, pinchBtn = null, pinchBtnSince = 0,
-    grabbingModel = false, grabT = 0, palmTrail = [];
+    openConfirmSince = 0, pinchBtn = null, pinchBtnSince = 0,
+    grabbingModel = false, grabT = 0;
+const swipeDetector = new SwipeDetector();   // any-shape swipe + return guard
 
 const modeLock = new ModeLock();   // ONE tracking at a time (sir's rule)
 const gestures = new GestureEngine($('camera'), $('landmarks'), {
@@ -731,7 +732,8 @@ const gestures = new GestureEngine($('camera'), $('landmarks'), {
       chip0.textContent = 'EXPANDED';
       $('sys-gesture').textContent = expandMode ? 'EXPANDED (LATCHED)' : 'NO HAND';
       $('camera-caption').textContent = 'HAND TRACKING · NO HAND SEEN';
-      prevPalmX = prevTwoHand = null; prevCursorPx = null; zoomDistSmooth = null;
+      prevTwoHand = null; prevCursorPx = null; zoomDistSmooth = null;
+      swipeDetector.reset();
       // Hand removal holds the size exactly: pass ends, nothing resets.
       if (expandGesture.state !== 'idle') {
         expandGesture.update({ twoHands: false, now: performance.now(),
@@ -800,8 +802,6 @@ const gestures = new GestureEngine($('camera'), $('landmarks'), {
        rule) — no popup card first, proper app opens with smooth transition.
        Suppressed during/after an expand pass so opening both hands
        never launches an app by accident. */
-    if (h.openHand) { if (!openHandSince) openHandSince = now; }
-    else openHandSince = 0;
     if (h.fist && !twoHands && !expandActive && modeLock.acquire('fist')) {
       if (!fistSince) fistSince = now;
       if (now - fistSince >= 450 && !fistArmedAt) fistArmedAt = now;
@@ -861,7 +861,7 @@ const gestures = new GestureEngine($('camera'), $('landmarks'), {
       : dragCard >= 0 ? `CARRYING ${APPS[dragCard].name.toUpperCase()}`
       : h.pointing ? 'POINT'
       : h.pinch ? 'PINCH · ROTATE'
-      : h.openHand ? 'OPEN HAND · SWIPE'
+      : h.openHand ? 'SWIPE · ANY SHAPE'
       : hoverCard ? `POINT · ${APPS[+hoverCard.dataset.index].name.toUpperCase()}`
       : 'POINT';
     if (chip.textContent !== gestureLabel) {
@@ -937,29 +937,31 @@ const gestures = new GestureEngine($('camera'), $('landmarks'), {
       || expandActive;
     cursorEl.classList.toggle('grabbing', grabbingModel);
 
-    /* Open-hand swipe in the air switches hologram models (all six,
+    /* ANY-SHAPE swipe in the air switches hologram models (all six,
        including Human — swiping in goes clean, swiping away restores HUD).
-       Conflict rule: expanded card / weather open → swipe closes that
-       instead. Only a true open hand counts, so pointing or pinch-drag
-       can never trigger it; distance + velocity + cooldown keep it stable. */
-    palmTrail.push({ x: h.palm.x, y: h.palm.y, t: now, open: h.openHand });
-    while (palmTrail.length && now - palmTrail[0].t > 550) palmTrail.shift();
-    /* Short 120ms open-hand settle (was 300ms — natural swipes starting
-       right away were missed) and 900ms cooldown (was 1600ms): one clear
-       swipe = one model change, repeat swipes still feel responsive. */
-    if (h.openHand && hands.length === 1 && modeLock.allows('swipe') &&
-        now > expandSuppressUntil && now - lastSwipeAt > 900 &&
-        openHandSince && now - openHandSince > 120) {
-      const dir = swipeDirection(palmTrail, now);
-      if (dir !== 0) {
-        lastSwipeAt = now; palmTrail = [];
-        if (expandMode) exitExpand(true);
-        else if (weatherOpen) closeWeather(true);
-        else if (expandedCard !== null) closeCard(true);
-        else selectModel(currentIndex + dir, true);
-      }
+       Sir: haath kisi bhi shape mein swipe ho toh swipe hona chahiye —
+       open, half, fist, pointing, back of hand. Pose no longer gates;
+       raw palm-centroid velocity + travel + direction decide, with a
+       return-stroke guard so bringing the hand back never flips the
+       model back. Conflict rule: expanded card / weather open → swipe
+       closes that instead. Exclusive tracking preserved: pinch (grab /
+       carry / rotate), two-hand expand and any mode lock block swipe —
+       the one exception is fist-freeze, where a FAST fist movement is
+       a swipe (velocity decides) and cancels the fist arm, while a
+       fist held still still freezes/arms exactly as before. */
+    const swipeBlocked = hands.length !== 1 || expandActive || h.pinch ||
+      dragCard >= 0 || now <= expandSuppressUntil ||
+      (modeLock.mode !== null && modeLock.mode !== 'fist');
+    const swipeDir = swipeDetector.push(h.palmRaw || h.palm, now,
+      swipeBlocked, h.pointing);
+    if (swipeDir !== 0) {
+      fistArmedAt = 0; fistSince = 0; openConfirmSince = 0;
+      modeLock.release('fist');
+      if (expandMode) exitExpand(true);
+      else if (weatherOpen) closeWeather(true);
+      else if (expandedCard !== null) closeCard(true);
+      else selectModel(currentIndex + swipeDir, true);
     }
-    prevPalmX = h.palm.x;
 
     /* Expand/shrink sizing is owned by ExpandGesture above (both hands
        apart/together). No other two-hand zoom: one tracking only. */
