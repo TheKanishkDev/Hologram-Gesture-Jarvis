@@ -1003,6 +1003,31 @@ body.model-expanded .app-card.opening .card-inner{animation:card-opening-flat .6
 .live-dot{flex:none;width:9px;height:9px;border-radius:50%}
 .live-dot.day{background:#ffd166;box-shadow:0 0 12px rgba(255,209,102,.95)}
 .live-dot.night{background:#3fa9cf;box-shadow:0 0 10px rgba(63,169,207,.8)}
+button.live-city{width:100%;text-align:left;cursor:pointer;color:inherit;
+  font:inherit;transition:border-color .18s,background .18s,transform .18s}
+button.live-city:hover{border-color:rgba(255,209,102,.65);transform:translateX(2px)}
+button.live-city.selected{border-color:var(--gold);
+  background:rgba(255,209,102,.13);box-shadow:0 0 18px rgba(255,209,102,.22)}
+.live-iss-btn{display:flex;width:100%;align-items:center;gap:10px;text-align:left;
+  padding:10px 11px;border-radius:9px;cursor:pointer;color:inherit;font:inherit;
+  background:rgba(127,212,234,.07);border:1px solid rgba(127,212,234,.30)}
+.live-iss-btn:hover{border-color:rgba(127,212,234,.75)}
+.live-iss-btn .live-big{flex:1}
+.live-iss-btn .live-meta{font-size:9.5px;color:var(--muted);letter-spacing:.12em}
+#live-detail{margin:12px 0 4px;padding:13px 14px;border-radius:11px;
+  border:1px solid rgba(255,209,102,.5);background:rgba(255,209,102,.07);
+  animation:music-in .35s cubic-bezier(.16,1.05,.3,1) both}
+.live-detail-title{font-size:10px;letter-spacing:.26em;color:var(--gold)}
+.live-detail-big{font-size:30px;font-weight:250;color:#fff;margin:5px 0 9px;
+  font-variant-numeric:tabular-nums}
+.live-detail-big small{font-size:14px;color:#bfeaf5;letter-spacing:.05em}
+.live-detail-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px 14px}
+.live-detail-grid span{font-size:9px;letter-spacing:.2em;color:var(--muted);
+  display:flex;flex-direction:column;gap:2px}
+.live-detail-grid b{font-size:13.5px;letter-spacing:.03em;color:#fff;font-weight:500}
+.live-detail-actions{display:flex;gap:7px;flex-wrap:wrap;margin-top:12px}
+.live-detail-actions button{flex:1;min-height:42px;font-size:10.5px;
+  letter-spacing:.08em;padding:8px 6px}
 #desk-query{margin:14px 16px 10px;padding:14px 16px;border-radius:10px;min-height:54px;
   background:rgba(127,212,234,.07);border:1px solid rgba(127,212,234,.35);
   font-size:20px;font-weight:300;letter-spacing:.06em;color:#fff;word-break:break-word}
