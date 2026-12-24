@@ -71,7 +71,7 @@ camera works). Opening via `file://` will NOT get camera.
   threshold, voice "shrink/back", middle-to-side swipe, or Esc exits
 - MediaPipe Hands gestures: fingertip cursor, pinch focus/click, pinch
   the hologram itself to grab it (particles open while held, pinch-drag
-  rotates, release settles), two-hand expand/shrink (apart grows, together shrinks, size held between passes), pinch-hold button confirm (no dwell-click),
+  rotates with scale frozen — pinch never zooms), two-hand expand/shrink (apart grows, together shrinks, size held between passes), pinch-hold button confirm (no dwell-click),
   fist-freeze→open-hand proper app launch, middle-to-side swipe in any
   hand shape (open/half/fist/pointing/back-of-hand) to switch holograms
   (all five): a swipe counts ONLY when the hand starts near the middle
