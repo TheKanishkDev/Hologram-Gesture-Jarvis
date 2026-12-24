@@ -994,7 +994,7 @@ body.model-expanded .app-card.opening .card-inner{animation:card-opening-flat .6
 .live-sec:first-child{margin-top:0}
 .live-big{font-size:17px;font-weight:300;color:#fff;line-height:1.45;
   font-variant-numeric:tabular-nums}
-.live-row{display:flex;align-items:center;gap:10px;padding:9px 11px;margin-bottom:7px;
+.live-row{display:flex;align-items:center;gap:10px;padding:14px 13px;margin-bottom:9px;min-height:60px;
   border-radius:9px;background:rgba(127,212,234,.06);
   border:1px solid rgba(127,212,234,.20);font-size:13px}
 .live-row strong{flex:1;font-weight:500;letter-spacing:.06em;color:#fff}
@@ -1005,7 +1005,12 @@ body.model-expanded .app-card.opening .card-inner{animation:card-opening-flat .6
 .live-dot.night{background:#3fa9cf;box-shadow:0 0 10px rgba(63,169,207,.8)}
 button.live-city{width:100%;text-align:left;cursor:pointer;color:inherit;
   font:inherit;transition:border-color .18s,background .18s,transform .18s}
-button.live-city:hover{border-color:rgba(255,209,102,.65);transform:translateX(2px)}
+button.live-city:hover,button.live-city.hover{border-color:rgba(255,209,102,.9);
+  background:rgba(255,209,102,.14);transform:translateX(2px);
+  box-shadow:0 0 22px rgba(255,209,102,.28)}
+.live-iss-btn{min-height:60px}
+.live-iss-btn.hover{border-color:rgba(127,212,234,.95);
+  background:rgba(127,212,234,.16);box-shadow:0 0 22px rgba(127,212,234,.30)}
 button.live-city.selected{border-color:var(--gold);
   background:rgba(255,209,102,.13);box-shadow:0 0 18px rgba(255,209,102,.22)}
 .live-iss-btn{display:flex;width:100%;align-items:center;gap:10px;text-align:left;
@@ -1061,3 +1066,17 @@ body.ui-collapsed #reticle,body.ui-collapsed #scan-sweep{
   transition:opacity .45s ease}
 @media (max-width:900px){#live-card{right:12px;top:96px}
   #collapsed-pill{font-size:9px;padding:11px 14px;max-width:94vw;white-space:normal;text-align:center}}
+
+/* Fist-pull progress: BIG and unmissable (sir could not see it working) */
+#fist-progress{position:fixed;left:50%;bottom:150px;transform:translateX(-50%);
+  z-index:30;width:min(460px,88vw);padding:14px 18px 16px;border-radius:14px;
+  background:rgba(6,16,24,.92);border:1px solid rgba(255,209,102,.75);
+  box-shadow:0 18px 60px rgba(0,0,0,.65),0 0 42px rgba(255,209,102,.30);
+  text-align:center;pointer-events:none}
+#fist-progress-label{font-size:15px;letter-spacing:.22em;color:#ffd166;
+  margin-bottom:10px;font-variant-numeric:tabular-nums}
+#fist-progress-track{height:12px;border-radius:999px;overflow:hidden;
+  background:rgba(127,212,234,.16);border:1px solid rgba(127,212,234,.35)}
+#fist-progress-bar{height:100%;width:0;border-radius:999px;
+  background:linear-gradient(90deg,#3fa9cf,#ffd166);
+  box-shadow:0 0 18px rgba(255,209,102,.8);transition:width .08s linear}
