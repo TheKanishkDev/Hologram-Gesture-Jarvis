@@ -91,4 +91,20 @@ camera works). Opening via `file://` will NOT get camera.
   by Spotify, in which case the announcement line says so and pulses PLAY for one
   pinch/click instead of pretending
 
+- Live globe + desk (2026-12-24): LIVE button / pinch-hold opens the
+  Earth Globe with real city markers at true coordinates, live
+  Open-Meteo weather for 8 cities, the real ISS position
+  (wheretheiss.at, CORS-open), a true day/night terminator, and
+  SoulSync/Quorum health — refreshed every 15s while open. No free
+  flight feed allows browser access (OpenSky/adsb.lol/airplanes.live
+  verified CORS-blocked or key-gated), so flights are stated
+  honestly instead of faked. DESK opens a hand keyboard to search
+  Google / YouTube / Maps (app-open transition, own tab). Pinch-drag
+  a window header to move it; pinch-drag inside a panel to scroll.
+- Fist pull minimize/restore (2026-12-24): fist near the TOP pulled
+  DOWN collapses the whole UI to a minimal pill (hologram keeps
+  turning); fist near the BOTTOM pulled UP restores everything.
+  A fist held still still freezes/arms app-open; only a deliberate
+  vertical pull (≥34% of screen height, mostly vertical) collapses.
+
 Built for Kanishka Gupta.

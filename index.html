@@ -131,6 +131,10 @@
       <p>Pinch-hold MUSIC — Aujla Song card, pinch-hold PLAY/PAUSE. NEXT opens Spotify tab.</p></div></li>
     <li><span class="g-icon">⏱</span><div><strong>TIMER · NOTES · STATUS</strong>
       <p>Pinch-hold TIMER / NOTES / STATUS below. Timer chips 1/5/10/25 minutes, notes by hand keyboard.</p></div></li>
+    <li><span class="g-icon">⬇</span><div><strong>FIST PULL — MINIMIZE / RESTORE</strong>
+      <p>Make a fist near the TOP of the screen and pull it DOWN — the whole UI collapses to a minimal pill. Fist near the BOTTOM pulled UP restores everything. A fist held still still freezes as before.</p></div></li>
+    <li><span class="g-icon">◎</span><div><strong>LIVE GLOBE · DESK</strong>
+      <p>Pinch-hold LIVE — real city weather, ISS position, day/night terminator, SoulSync/Quorum status on the globe. Pinch-hold DESK — type by hand keyboard and search Google / YouTube / Maps. Pinch-drag a window header to move it; pinch-drag inside a panel to scroll it.</p></div></li>
     <li><span class="g-icon">✋</span><div><strong>EVERYTHING BY HAND</strong>
       <p>Point + pinch-hold any big dock button: PREV/NEXT, WEATHER, BACK, SUIT UP, MUSIC, EXPLODE, TIMER, NOTES, STATUS. No mouse needed.</p></div></li>
   </ul>
@@ -234,6 +238,45 @@
   <p class="util-note" id="status-note">Real health check · refreshes every 30s while open</p>
 </section>
 
+
+<section id="live-card" class="holo-window" hidden aria-label="Live globe data">
+  <div class="win-head" data-drag-window="live-card"><span>◎ LIVE GLOBE</span>
+    <span class="win-sub" id="live-updated">—</span>
+    <button id="live-refresh" type="button">↻</button>
+    <button id="live-close" type="button" aria-label="Hide live globe">✕</button></div>
+  <div class="scroll-body" id="live-body">
+    <div class="live-sec">ISS · INTERNATIONAL SPACE STATION</div>
+    <div id="live-iss" class="live-big">Locating…</div>
+    <div class="live-sec">CITY WEATHER · LIVE</div>
+    <div id="live-cities"></div>
+    <div class="live-sec">YOUR SYSTEMS</div>
+    <div id="live-systems"></div>
+    <div class="live-sec">FLIGHTS</div>
+    <p class="util-note" id="live-flights"></p>
+    <p class="util-note">Pinch-drag here to scroll · drag header to move.
+       Globe markers are at true coordinates; the dark side is real night.</p>
+  </div>
+</section>
+
+<section id="desk-card" class="holo-window" hidden aria-label="Desk search">
+  <div class="win-head" data-drag-window="desk-card"><span>⌘ DESK · SEARCH</span>
+    <button id="desk-close" type="button" aria-label="Hide desk">✕</button></div>
+  <div id="desk-query" aria-label="Search text">Type with your hand, sir…</div>
+  <div id="desk-keys"></div>
+  <div id="desk-actions">
+    <button type="button" data-search="google">GOOGLE ↗</button>
+    <button type="button" data-search="youtube">YOUTUBE ↗</button>
+    <button type="button" data-search="maps">MAPS ↗</button>
+    <button type="button" id="desk-space">SPACE</button>
+    <button type="button" id="desk-back">⌫</button>
+    <button type="button" id="desk-clear">CLEAR</button>
+  </div>
+  <p class="util-note">Pinch-hold letters to type · physical keyboard works too ·
+     drag header to move this window.</p>
+</section>
+
+<button id="collapsed-pill" type="button" hidden>◉ J.A.R.V.I.S · MINIMIZED — FIST AT BOTTOM, PULL UP TO RESTORE</button>
+
 <div id="expand-hint" hidden>EXPANDED · APPS INSIDE THE HOLOGRAM — PINCH A CARD TO OPEN IT · BOTH HANDS APART TO EXPAND MORE, TOGETHER TO SHRINK</div>
 
 <div id="announce-bar" hidden>
@@ -269,6 +312,8 @@
     <button id="btn-notes" type="button">NOTES</button>
     <button id="btn-status" type="button">STATUS</button>
     <button id="btn-weather" type="button">WEATHER</button>
+    <button id="btn-live" type="button">LIVE</button>
+    <button id="btn-desk" type="button">DESK</button>
     <button id="btn-more" type="button" aria-label="More controls">⋯</button>
   </div>
 </nav>
@@ -329,6 +374,19 @@
         live-checks the SoulSync and Quorum backends — online or not,
         with real response time, refreshed every 30 seconds while
         open.</li>
+    <li><strong>Fist pull — minimize / restore</strong> — make a fist
+        near the top of the screen and pull it down: the whole UI
+        collapses to a minimal pill (the hologram keeps turning).
+        Make a fist near the bottom and pull up to restore everything.
+        A fist held still still freezes and arms app-open as before;
+        only a deliberate vertical pull collapses.</li>
+    <li><strong>Live globe &amp; desk</strong> — pinch-hold LIVE for
+        real city weather (Open-Meteo), the real ISS position, the
+        true day/night terminator and city markers on the globe, and
+        SoulSync/Quorum health. Pinch-hold DESK to type on a hand
+        keyboard and search Google, YouTube or Maps (opens in its own
+        tab with the opening animation). Pinch-drag any window header
+        to move it; pinch-drag inside a panel to scroll it.</li>
     <li><strong>Music</strong> — pinch-hold MUSIC to control your
         Aujla Song Spotify playlist in the floating music card;
         pinch-hold its PLAY/PAUSE button by hand. The Spotify embed
