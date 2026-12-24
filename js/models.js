@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CITIES, latLonToVec3, subsolarPoint } from './live.js';
+import { latLonToVec3, subsolarPoint } from './live.js';
 
 /* Film holograms: glowing wireframe/energy forms, NOT solid metal.
    Every form is an additive wireframe mesh over a faint translucent
@@ -200,13 +200,13 @@ function arcReactor() {
   return { group: g, spin, explode: null, pulse };
 }
 
-/* ---------- EARTH GLOBE: solid planet, atmosphere, city lights ------ */
+/* ---------- EARTH GLOBE: clean planet, atmosphere, terminator ---- */
 function earthGlobe() {
   const g = new THREE.Group(), spin = [], pulse = [], R = 1.55;
   const planet = new THREE.Group(); g.add(planet);
   mesh(planet, new THREE.SphereGeometry(R, 24, 16), 0x10344d, 0, 0, 0, 0.42);
-  // continent masses: clustered raised points + gold city lights
-  const rnd = seeded(777), land = [], cities = [];
+  // continent masses: clustered raised points
+  const rnd = seeded(777), land = [];
   const blobs = Array.from({length: 14}, () => [rnd()*Math.PI*2, Math.acos(2*rnd()-1), 0.35+rnd()*0.5]);
   for (let i = 0; i < 2400; i++) {
     const th = rnd()*Math.PI*2, ph = Math.acos(2*rnd()-1);
@@ -218,10 +218,8 @@ function earthGlobe() {
     if (!inside) continue;
     const x = R*Math.sin(ph)*Math.cos(th), y = R*Math.cos(ph), z = R*Math.sin(ph)*Math.sin(th);
     land.push(x*1.004, y*1.004, z*1.004);
-    if (rnd() < 0.05) cities.push(x*1.012, y*1.012, z*1.012);
   }
   points(planet, land, 0x2fae8f, 0.02, 0.42);
-  points(planet, cities, GOLD, 0.026, 0.55);
   // graticule: thin lat/long lines only
   for (let i = 1; i < 6; i++) {
     const y = R*Math.cos(i/6*Math.PI), r = R*Math.sin(i/6*Math.PI);
@@ -268,36 +266,10 @@ function earthGlobe() {
   });
   glowSprite(sat, 0, 0, 0.1, 0.4, CYAN, 0.5, pulse);
   spin.push({ o: orbit, axis: 'z', speed: 0.22 });
-  /* LIVE layer: real city markers, day/night terminator, ISS.
-     Markers sit in planet-local lat/lon space and rotate with it. */
-  planet.rotation.y = -77.2 * Math.PI / 180;   // Delhi faces sir first
-  const label = (text, color, scale) => {
-    const c = document.createElement('canvas'); c.width = 256; c.height = 64;
-    const x = c.getContext('2d');
-    x.font = '600 30px "Segoe UI", sans-serif'; x.textAlign = 'center';
-    x.fillStyle = color; x.fillText(text.toUpperCase(), 128, 42);
-    const sp = new THREE.Sprite(new THREE.SpriteMaterial({
-      map: new THREE.CanvasTexture(c), transparent: true, opacity: 0.92,
-      depthWrite: false }));
-    sp.scale.set(scale, scale / 4, 1); return sp;
-  };
-  const cityMarkers = [];
-  CITIES.forEach(city => {
-    const v = latLonToVec3(city.lat, city.lon, R * 1.02);
-    const dot = new THREE.Mesh(new THREE.SphereGeometry(0.022, 10, 8),
-      glowMat(GOLD, 0.95));
-    dot.position.set(v.x, v.y, v.z); planet.add(dot);
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.05, 0.006, 6, 24),
-      glowMat(GOLD, 0.55));
-    ring.position.copy(dot.position);
-    ring.lookAt(v.x * 2, v.y * 2, v.z * 2); planet.add(ring);
-    const lb = label(city.name, '#ffd166', 0.62);
-    const lv = latLonToVec3(city.lat, city.lon, R * 1.16);
-    lb.position.set(lv.x, lv.y, lv.z); planet.add(lb);
-    cityMarkers.push({ kind: 'city', name: city.name, lat: city.lat,
-      lon: city.lon, obj: dot, ring, label: lb });
-  });
-  // terminator: night hemisphere dimmed, dawn/dusk rim warm
+  /* LIVE layer: clean globe — day/night terminator + a small ISS
+     spacecraft only. No city markers, no labels, no weather
+     (removed 2026-12-24 at sir's order). */
+  planet.rotation.y = -77.2 * Math.PI / 180;
   const termMat = new THREE.ShaderMaterial({
     uniforms: { sunDir: { value: new THREE.Vector3(0, 0, 1) } },
     vertexShader: 'varying vec3 vN; void main(){ vN = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
@@ -313,7 +285,7 @@ function earthGlobe() {
     new THREE.SphereGeometry(R * 1.008, 48, 32), termMat);
   planet.add(terminator);
   const sunGlow = glowSprite(planet, 0, 0, R * 1.3, 0.9, 0xffd166, 0.5, pulse);
-  // ISS marker + label, moved by live data
+  // ISS spacecraft (no label), moved by live data
   const iss = new THREE.Group(); planet.add(iss);
   const issBody = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.035, 0.035),
     glowMat(0xeafcff, 0.98)); iss.add(issBody);
@@ -323,23 +295,14 @@ function earthGlobe() {
     wing.position.x = sd * 0.14; iss.add(wing);
   });
   glowSprite(iss, 0, 0, 0, 0.42, CYAN, 0.55, pulse);
-  const issLabel = label('ISS · LIVE', '#bfeaf5', 0.7);
-  issLabel.position.y = 0.16; iss.add(issLabel);
   iss.visible = false;
-  let focusTarget = null;   // {rotY, rotX} while a city/ISS is selected
-  let hoverSlow = 0, spinFactor = 1;  // finger near a city -> globe holds still
-  let hoverName = null, selectedName = null, liveT = 0;
+  let focusTarget = null;   // {rotY, rotX} while ISS tracking holds
+  let spinFactor = 1;
   const live = {
-    markers() {
-      const out = [...cityMarkers];
-      if (iss.visible) out.push({ kind: 'iss', name: 'ISS', obj: iss,
-        ring: null, label: issLabel });
-      return out;
-    },
     /* Rotate the planet so lat/lon faces sir and hold it there
        (auto-spin pauses) until clearFocus() resumes the revolve. */
     focus(lat, lon) {
-      planetSpin.speed = 0; hoverSlow = 0;
+      planetSpin.speed = 0;
       const wantY = -lon * Math.PI / 180;
       const cur = planet.rotation.y;
       const wrapped = cur + Math.atan2(Math.sin(wantY - cur),
@@ -347,48 +310,11 @@ function earthGlobe() {
       focusTarget = { rotY: wrapped,
         rotX: Math.max(-0.85, Math.min(0.85, lat * Math.PI / 180)) };
     },
-    clearFocus() { focusTarget = null; hoverSlow = 0; },
+    clearFocus() { focusTarget = null; },
     get focused() { return focusTarget !== null; },
-    setSelected(name) {
-      selectedName = name;
-      for (const m of cityMarkers) {
-        const on = m.name === name;
-        m.ring.scale.setScalar(on ? 2.1 : 1);
-        m.obj.scale.setScalar(on ? 1.9 : 1);
-        m.label.material.opacity = on ? 1 : 0.75;
-        m.label.scale.set(on ? 0.85 : 0.62, (on ? 0.85 : 0.62) / 4, 1);
-      }
-      iss.scale.setScalar(name === 'ISS' ? 1.6 : 1);
-    },
-    /* Hovering a city (slow=1) stops the revolve so sir can pinch /
-       dwell it; approaching eases the spin down. Released on leave. */
-    setHover(name, slow = 0) {
-      hoverSlow = Math.max(0, Math.min(1, slow));
-      hoverName = name;
-    },
     tick(dt) {
-      liveT += dt;
-      /* Obvious hover reaction (sir: cities gave NO reaction):
-         hovered ring PULSES big, dot swells, label brightens and
-         grows — visible even while the globe is still slowing. */
-      for (const m of cityMarkers) {
-        const hov = m.name === hoverName && m.name !== selectedName;
-        const sel = m.name === selectedName;
-        const pulse = 2.3 + Math.sin(liveT * 7) * 0.55;
-        m.ring.scale.setScalar(sel ? 2.1 : hov ? pulse : 1);
-        m.obj.scale.setScalar(sel ? 1.9 : hov ? 2.2 : 1);
-        m.label.material.opacity = sel || hov ? 1 : 0.75;
-        const ls = sel ? 0.85 : hov ? 0.92 : 0.62;
-        m.label.scale.set(ls, ls / 4, 1);
-      }
-      iss.scale.setScalar(hoverName === 'ISS' && selectedName !== 'ISS'
-        ? 1.9 + Math.sin(liveT * 7) * 0.25
-        : selectedName === 'ISS' ? 1.6 : 1);
-      // Ease spin toward hover target: full stop near a city, full
-      // revolve otherwise. Focus (selected city) always holds.
-      const target = focusTarget ? 0 : 1 - hoverSlow;
-      spinFactor += (target - spinFactor) *
-        Math.min(1, dt * (target < spinFactor ? 14 : 3)); // stop NOW
+      const target = focusTarget ? 0 : 1;
+      spinFactor += (target - spinFactor) * Math.min(1, dt * 3);
       if (Math.abs(target - spinFactor) < 0.01) spinFactor = target;
       planetSpin.speed = 0.10 * spinFactor;
       const k = Math.min(1, dt * 3.2);
@@ -774,7 +700,7 @@ export const MODELS = [
     facts: ['Machined housing, copper coil ring', 'Live core with rotating teeth ring', 'Self-sustaining reaction'],
     build: arcReactor, idle: 'spin' },
   { id: 'globe', tab: 'EARTH GLOBE', name: 'EARTH GLOBE', sub: 'ORBITAL DATA VIEW',
-    facts: ['Live weather cities + day/night terminator', 'Real ISS position, updated live', 'City markers at true coordinates'],
+    facts: ['Clean globe, day/night terminator', 'Real ISS position, updated live', 'Pinch-drag to rotate'],
     build: earthGlobe, idle: 'spin' },
   { id: 'suit', tab: 'IRON SUIT', name: 'IRON SUIT', sub: 'MARK VII ARMOUR',
     facts: ['Exploded view available', 'Repulsor flight system', 'Chest arc reactor'],
