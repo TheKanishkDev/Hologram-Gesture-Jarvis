@@ -3,7 +3,7 @@ import { MODELS } from './models.js';
 import { GestureEngine, permissionMessage, SwipeDetector } from './gestures.js';
 import { ModeLock } from './mode-lock.js';
 import { ExpandGesture } from './expand-gesture.js';
-import { AppWindowManager } from './app-window.js';
+import { AppWindowManager, APP_OPEN_ANIMATION_MS } from './app-window.js';
 import { suitUpPose, suitUpLevels, SUIT_UP_DURATION } from './suit-up.js';
 import { MUSIC_PLAYLIST, SPOTIFY_API_SRC, formatTrackTime,
          musicStateLabel, musicCommandRoute } from './music.js';
@@ -462,6 +462,11 @@ function openApp(label, url) {
   if (openingApp) return true;
   openingApp = true;
   const app = APPS.find(a => a.url === url);
+  const i = APPS.findIndex(a => a.url === url);
+  /* Stage 1 (here, ~600ms): the card itself expands and glows open,
+     then the veil blooms with the app icon/name. Stage 2: only then
+     does the app open in its other tab — Jarvis stays here. */
+  if (i >= 0) { focusCard(i); cardEls[i].classList.add('opening'); }
   const veil = document.createElement('div');
   veil.id = 'app-transition';
   veil.style.setProperty('--accent', app?.accent || '#ff8a3c');
@@ -471,22 +476,24 @@ function openApp(label, url) {
     <div class="at-bar"><span></span></div>`;
   document.body.appendChild(veil);
   requestAnimationFrame(() => veil.classList.add('in'));
-  /* Latency (sir's priority): the veil is a non-blocking visual flash —
-     the app tab opens NOW, never after an animation delay. */
-  const result = appWindow.open(url, app?.id || label);
-  openingApp = false;
-  setTimeout(() => { veil.classList.remove('in');
-    setTimeout(() => veil.remove(), 420); }, 260);
-  if (result.ok) {
-    announceLine(`Opening ${label} in a new tab, sir. Jarvis stays here.`);
-  } else {
-    // Honest failure, never silent: card + pulsing OPEN (real click works).
-    const i = APPS.findIndex(a => a.url === url);
-    if (i >= 0) { expandCard(i); $('btn-open-app').classList.add('attention'); }
-    announceLine(`Sir, Chrome blocked the ${label} tab. Allow popups for ` +
-      `this site once, then tap Open ${label}.`);
-    showPopupGuidance();
-  }
+  announceLine(`Opening ${label}, sir.`);
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  appWindow.openAfterAnimation(url, app?.id || label,
+      { delayMs: reduced ? 0 : APP_OPEN_ANIMATION_MS }).then(result => {
+    if (i >= 0) cardEls[i].classList.remove('opening');
+    veil.classList.remove('in');
+    setTimeout(() => veil.remove(), 420);
+    openingApp = false;
+    if (result.ok) {
+      announceLine(`Opening ${label} in a new tab, sir. Jarvis stays here.`);
+    } else {
+      // Honest failure, never silent: card + pulsing OPEN (real click works).
+      if (i >= 0) { expandCard(i); $('btn-open-app').classList.add('attention'); }
+      announceLine(`Sir, Chrome blocked the ${label} tab. Allow popups for ` +
+        `this site once, then tap Open ${label}.`);
+      showPopupGuidance();
+    }
+  });
   return true;
 }
 function openCardAndApp(i) {
