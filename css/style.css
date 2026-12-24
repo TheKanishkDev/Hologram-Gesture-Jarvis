@@ -1,23 +1,23 @@
 :root{
-  --cyan:#38e1ff;--teal:#2ee6c8;--gold:#ffd166;--violet:#9d7bff;--coral:#ff7a6b;
-  --ink:#dff6ff;--muted:#8fb8c9;--panel:rgba(6,22,34,.72);--line:rgba(56,225,255,.35);
+  --cyan:#ff8a3c;--teal:#ffc46b;--gold:#ffd166;--violet:#ff5a7a;--coral:#ff6b5a;--ember:#ff4d2e;--rose:#ff8fc7;
+  --ink:#fff3e0;--muted:#d8b294;--panel:rgba(36,11,7,.74);--line:rgba(255,138,60,.40);
 }
 *{box-sizing:border-box;margin:0;padding:0}
 [hidden]{display:none!important}
-html,body{height:100%;overflow:hidden;background:#02070d;color:var(--ink);
+html,body{height:100%;overflow:hidden;background:#0d0305;color:var(--ink);
   font-family:"Segoe UI",system-ui,-apple-system,sans-serif}
 #scene{position:fixed;inset:0;width:100%;height:100%;display:block}
 #vignette{position:fixed;inset:0;pointer-events:none;
-  background:radial-gradient(ellipse at center,transparent 55%,rgba(0,4,10,.75) 100%)}
-.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;
-  padding:14px 18px;box-shadow:0 0 24px rgba(56,225,255,.08) inset}
+  background:radial-gradient(ellipse at center,transparent 55%,rgba(8,1,2,.78) 100%)}
+.panel{background:linear-gradient(155deg,rgba(72,24,14,.78),rgba(28,8,7,.76));border:1px solid var(--line);border-radius:12px;
+  padding:14px 18px;box-shadow:0 0 28px rgba(255,122,60,.14) inset,0 12px 36px rgba(0,0,0,.42)}
 h2{font-size:11px;letter-spacing:.35em;color:var(--cyan);font-weight:600}
-button{font:inherit;color:var(--ink);background:rgba(10,38,56,.85);
+button{font:inherit;color:var(--ink);background:rgba(58,20,12,.88);
   border:1px solid var(--line);border-radius:8px;padding:10px 16px;cursor:pointer;
   letter-spacing:.14em;font-size:12px;transition:border-color .15s,background .15s,color .15s}
 button:hover,button:focus-visible{border-color:var(--gold);color:#fff;outline:none}
-button.active{background:rgba(56,225,255,.18);border-color:var(--cyan);color:#fff}
-button.ghost{background:transparent;border-color:rgba(143,184,201,.4);color:var(--muted)}
+button.active{background:rgba(255,122,60,.18);border-color:var(--cyan);color:#fff}
+button.ghost{background:transparent;border-color:rgba(216,178,148,.42);color:var(--muted)}
 
 /* top bar */
 #topbar{position:fixed;top:18px;left:22px;right:22px;display:flex;
@@ -26,7 +26,7 @@ button.ghost{background:transparent;border-color:rgba(143,184,201,.4);color:var(
 #date{font-size:11px;letter-spacing:.3em;color:var(--cyan);margin-top:2px}
 #title-block{text-align:center;padding-top:6px}
 #title-block h1{font-size:30px;font-weight:300;letter-spacing:.55em;text-indent:.55em;
-  text-shadow:0 0 22px rgba(56,225,255,.65)}
+  text-shadow:0 0 18px rgba(255,122,60,.85),0 0 46px rgba(255,77,46,.55)}
 #title-block p{font-size:10px;letter-spacing:.5em;text-indent:.5em;color:var(--teal);margin-top:4px}
 #status-panel{text-align:right;font-size:12px;letter-spacing:.2em}
 #fps{font-size:24px;color:var(--gold);font-variant-numeric:tabular-nums}
@@ -40,7 +40,7 @@ button.ghost{background:transparent;border-color:rgba(143,184,201,.4);color:var(
 #systems dl div{display:flex;justify-content:space-between;gap:10px;font-size:12px}
 #systems dt{color:var(--muted)} #systems dd{letter-spacing:.12em;text-align:right}
 #systems dd.ok{color:var(--teal)} #systems dd.bad{color:var(--coral)}
-#launcher{margin-top:16px;border-top:1px solid rgba(56,225,255,.18);padding-top:12px}
+#launcher{margin-top:16px;border-top:1px solid rgba(255,122,60,.18);padding-top:12px}
 #launcher h3{font-size:10px;letter-spacing:.35em;color:var(--gold);margin-bottom:10px}
 #launcher-grid{display:grid;grid-template-columns:1fr 1fr;gap:7px}
 #launcher-grid button{padding:8px 4px;font-size:11px}
@@ -48,12 +48,12 @@ button.ghost{background:transparent;border-color:rgba(143,184,201,.4);color:var(
 #model-sub{font-size:10px;letter-spacing:.35em;color:var(--teal);margin:4px 0 12px}
 #model-facts{list-style:none;display:grid;gap:7px;font-size:12.5px;color:var(--muted)}
 #model-facts li::before{content:"▸ ";color:var(--gold)}
-#model-stats{display:flex;gap:26px;margin-top:16px;border-top:1px solid rgba(56,225,255,.18);padding-top:12px}
+#model-stats{display:flex;gap:26px;margin-top:16px;border-top:1px solid rgba(255,122,60,.18);padding-top:12px}
 #model-stats strong{display:block;font-size:20px;font-weight:300;color:var(--gold)}
 #model-stats span{font-size:9px;letter-spacing:.3em;color:var(--muted)}
 
 /* initialize */
-#initialize{background:rgba(5,20,32,.92);position:fixed;left:50%;top:56%;transform:translate(-50%,-50%);
+#initialize{background:rgba(30,9,7,.94);position:fixed;left:50%;top:56%;transform:translate(-50%,-50%);
   width:min(480px,92vw);text-align:center;z-index:8;padding:30px 34px}
 #initialize h2{font-size:24px;letter-spacing:.12em;color:#fff;text-transform:none;font-weight:300}
 #initialize p{color:var(--muted);line-height:1.55;margin:14px 0;font-size:14.5px}
@@ -80,11 +80,11 @@ button.ghost{background:transparent;border-color:rgba(143,184,201,.4);color:var(
 @keyframes pulse{50%{opacity:.35}}
 #transcript{color:var(--ink);font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #camera-box{position:fixed;right:22px;bottom:132px;width:212px;z-index:7;
-  border:1px solid var(--line);border-radius:10px;overflow:hidden;background:#04101c}
+  border:1px solid var(--line);border-radius:10px;overflow:hidden;background:#1a0605}
 #camera{width:100%;display:block;transform:scaleX(-1)}
 #landmarks{position:absolute;inset:0;width:100%;height:calc(100% - 26px)}
 #camera-caption{font-size:9px;letter-spacing:.3em;color:var(--teal);
-  text-align:center;padding:6px 0;background:rgba(4,16,28,.9)}
+  text-align:center;padding:6px 0;background:rgba(26,7,6,.92)}
 
 /* dock */
 #dock{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:6;
@@ -99,7 +99,7 @@ button.ghost{background:transparent;border-color:rgba(143,184,201,.4);color:var(
   border:2px solid var(--gold);border-radius:50%;z-index:20;pointer-events:none;
   box-shadow:0 0 16px rgba(255,209,102,.7)}
 #cursor::after{content:"";position:absolute;inset:9px;border-radius:50%;background:var(--gold)}
-#cursor.grabbing{border-color:var(--teal);box-shadow:0 0 26px rgba(46,230,200,.95);
+#cursor.grabbing{border-color:var(--teal);box-shadow:0 0 26px rgba(255,196,107,.95);
   width:34px;height:34px;margin:-17px 0 0 -17px}
 #cursor.grabbing::after{background:var(--teal);inset:12px}
 #dwell-ring{position:absolute;inset:-7px;border-radius:50%;
@@ -107,9 +107,9 @@ button.ghost{background:transparent;border-color:rgba(143,184,201,.4);color:var(
   -webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 3px),#000 calc(100% - 2px));
           mask:radial-gradient(farthest-side,transparent calc(100% - 3px),#000 calc(100% - 2px))}
 
-#help{margin:auto;width:min(520px,92vw);background:#061826;color:var(--ink);
+#help{margin:auto;width:min(520px,92vw);background:#220a08;color:var(--ink);
   border:1px solid var(--line);border-radius:14px;padding:28px}
-#help::backdrop{background:rgba(0,4,10,.7)}
+#help::backdrop{background:rgba(8,1,2,.72)}
 #help h2{font-size:18px;letter-spacing:.1em;margin-bottom:16px}
 #help ul{display:grid;gap:10px;line-height:1.5;font-size:14px;color:var(--muted);margin:0 0 20px 18px}
 #help strong{color:var(--ink)}
@@ -117,7 +117,7 @@ button.ghost{background:transparent;border-color:rgba(143,184,201,.4);color:var(
 /* floating app cards (NEXUS ring) — transform/opacity only, no blur */
 #card-ring{position:fixed;inset:0;z-index:4;pointer-events:none;perspective:1200px}
 .app-card{position:absolute;width:148px;height:92px;padding:0;pointer-events:auto;
-  background:linear-gradient(145deg,rgba(10,34,52,.82),rgba(4,16,28,.78));
+  background:linear-gradient(145deg,rgba(62,20,12,.84),rgba(26,7,6,.80));
   border:1px solid color-mix(in srgb,var(--accent) 55%,transparent);
   border-radius:14px;text-align:left;letter-spacing:normal;
   transform:translate(-50%,-50%) translate(var(--dx,0px),var(--dy,0px))
@@ -142,16 +142,16 @@ button.ghost{background:transparent;border-color:rgba(143,184,201,.4);color:var(
 body.card-open #card-ring{opacity:.25;transition:opacity .4s}
 
 #gesture-chip{position:fixed;left:50%;transform:translateX(-50%);bottom:128px;z-index:7;
-  background:rgba(5,20,32,.88);border:1px solid var(--gold);color:var(--gold);
+  background:rgba(30,9,7,.90);border:1px solid var(--gold);color:var(--gold);
   border-radius:999px;padding:10px 22px;font-size:12px;letter-spacing:.18em;
   white-space:nowrap;max-width:94vw;overflow:hidden;text-overflow:ellipsis;
   box-shadow:0 0 22px rgba(255,209,102,.25)}
 
 /* expanded card — cinematic zoom, honest open-in-new-tab */
 #card-expanded{position:fixed;inset:0;z-index:10;display:grid;place-items:center;
-  background:radial-gradient(ellipse at center,rgba(3,14,24,.55),rgba(1,5,10,.92) 78%)}
+  background:radial-gradient(ellipse at center,rgba(34,10,8,.55),rgba(10,2,3,.93) 78%)}
 #expanded-inner{width:min(680px,92vw);text-align:center;padding:52px 48px;
-  background:linear-gradient(160deg,rgba(10,36,56,.94),rgba(4,16,28,.96));
+  background:linear-gradient(160deg,rgba(64,21,13,.95),rgba(26,7,6,.97));
   border:1.5px solid var(--accent,var(--cyan));border-radius:22px;
   box-shadow:0 30px 90px rgba(0,0,0,.65),0 0 60px color-mix(in srgb,var(--accent,var(--cyan)) 35%,transparent);
   animation:expand-in .55s cubic-bezier(.16,1.1,.3,1) both}
@@ -200,7 +200,7 @@ body.card-open #card-ring{opacity:.25;transition:opacity .4s}
 #guide-rows strong{font-size:11px;letter-spacing:.16em;color:#fff}
 #guide-rows p{font-size:11.5px;line-height:1.45;color:var(--muted);margin-top:1px}
 #guide-tip{font-size:10.5px;line-height:1.45;color:var(--teal);margin-top:11px;
-  border-top:1px solid rgba(56,225,255,.18);padding-top:9px}
+  border-top:1px solid rgba(255,122,60,.18);padding-top:9px}
 #gesture-guide.collapsed #guide-rows,#gesture-guide.collapsed #guide-tip{display:none}
 
 /* cursor trail + clearer fingertip ring */
@@ -249,23 +249,23 @@ body.human-clean #card-ring .app-card{pointer-events:none}
 body.human-clean #gesture-chip,body.human-clean #camera-box{
   opacity:0;pointer-events:none}
 body.human-clean #vignette{
-  background:radial-gradient(ellipse at 50% 42%,rgba(46,230,200,.07),transparent 46%,rgba(0,2,8,.92) 100%)}
+  background:radial-gradient(ellipse at 50% 42%,rgba(255,196,107,.07),transparent 46%,rgba(8,1,2,.93) 100%)}
 #vignette{transition:background .8s}
 body.human-clean #voice-bar{top:auto;bottom:54px;background:transparent;border-color:transparent;
   box-shadow:none;max-width:92vw}
 body.human-clean #transcript{font-size:16px;letter-spacing:.04em;
-  text-shadow:0 0 18px rgba(56,225,255,.6)}
+  text-shadow:0 0 18px rgba(255,122,60,.6)}
 #clean-hint{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:7;
-  font-size:11px;letter-spacing:.28em;color:rgba(143,184,201,.75);white-space:nowrap;
+  font-size:11px;letter-spacing:.28em;color:rgba(216,178,148,.78);white-space:nowrap;
   animation:hint-in 1s .5s ease both}
 @keyframes hint-in{from{opacity:0;transform:translate(-50%,10px)}}
 
 /* weather card — presented from the avatar's hand (screen right) */
 #weather-card{position:fixed;right:6vw;top:50%;z-index:11;width:min(360px,88vw);
   padding:24px 26px;border-radius:20px;color:var(--ink);
-  background:linear-gradient(155deg,rgba(12,42,64,.88),rgba(4,16,28,.92));
+  background:linear-gradient(155deg,rgba(66,23,13,.90),rgba(26,7,6,.94));
   border:1.5px solid rgba(255,209,102,.65);
-  box-shadow:0 28px 80px rgba(0,0,0,.6),0 0 54px rgba(255,209,102,.28),0 0 90px rgba(56,225,255,.18);
+  box-shadow:0 28px 80px rgba(0,0,0,.6),0 0 54px rgba(255,209,102,.28),0 0 90px rgba(255,122,60,.18);
   transform:translateY(-50%);animation:weather-in .85s cubic-bezier(.16,1.05,.3,1) both}
 @keyframes weather-in{
   from{opacity:0;transform:translate(-38vw,-38%) scale(.35) rotateY(38deg)}
@@ -282,12 +282,12 @@ body.human-clean #transcript{font-size:16px;letter-spacing:.04em;
 #weather-temp{font-size:58px;font-weight:200;line-height:1;color:#fff}
 #weather-cond{font-size:14px;letter-spacing:.14em;color:var(--teal);margin-top:5px}
 #weather-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px 18px;margin-top:22px;
-  border-top:1px solid rgba(56,225,255,.2);padding-top:16px}
+  border-top:1px solid rgba(255,122,60,.2);padding-top:16px}
 #weather-grid strong{display:block;font-size:19px;font-weight:300;color:#fff}
 #weather-grid span{font-size:9px;letter-spacing:.28em;color:var(--muted)}
 #weather-hourly{display:flex;gap:8px;margin-top:18px}
 #weather-hourly div{flex:1;text-align:center;padding:9px 2px;border-radius:10px;
-  background:rgba(56,225,255,.07);border:1px solid rgba(56,225,255,.16)}
+  background:rgba(255,122,60,.07);border:1px solid rgba(255,122,60,.16)}
 #weather-hourly b{display:block;font-size:14px;font-weight:400;color:#fff}
 #weather-hourly span{font-size:9.5px;letter-spacing:.12em;color:var(--muted)}
 #weather-note{font-size:10.5px;letter-spacing:.14em;color:var(--muted);margin-top:16px}
@@ -340,10 +340,10 @@ body.model-expanded #gesture-chip,body.model-expanded #camera-box,
 body.model-expanded #voice-bar{opacity:0;pointer-events:none}
 body.model-expanded #card-ring{opacity:1;transform:none;pointer-events:none;z-index:6}
 body.model-expanded .app-card{width:126px;height:88px;pointer-events:auto;
-  background:linear-gradient(145deg,rgba(10,34,52,.66),rgba(4,16,28,.58))}
+  background:linear-gradient(145deg,rgba(62,20,12,.68),rgba(26,7,6,.60))}
 body.model-expanded .app-card .card-inner{padding:8px 12px}
 body.model-expanded #vignette{
-  background:radial-gradient(ellipse at 50% 47%,transparent 52%,rgba(0,2,8,.88) 100%)}
+  background:radial-gradient(ellipse at 50% 47%,transparent 52%,rgba(8,1,2,.89) 100%)}
 #expand-hint{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:7;
   font-size:11px;letter-spacing:.26em;color:rgba(255,209,102,.85);white-space:nowrap;
   max-width:96vw;overflow:hidden;text-overflow:ellipsis;
@@ -359,9 +359,9 @@ body.expand-tracking #expand-hint{color:var(--gold)}
   to{box-shadow:0 0 42px rgba(255,209,102,.85)}}
 
 /* guide grew two rows (suit-up/music): scroll inside, never overflow */
-#gesture-guide{top:338px;width:264px;max-height:calc(100vh - 398px);
+#gesture-guide{top:338px;width:264px;max-height:calc(100vh - 540px);
   overflow-y:auto;scrollbar-width:thin;
-  scrollbar-color:rgba(56,225,255,.4) transparent}
+  scrollbar-color:rgba(255,122,60,.4) transparent}
 #guide-rows{gap:6px}
 #guide-rows p{font-size:10.5px;line-height:1.32}
 @media (max-width:1500px){#gesture-guide{width:234px}}
@@ -371,16 +371,16 @@ body.expand-tracking #expand-hint{color:var(--gold)}
    Transform/opacity only; embed iframe inside, controls pinchable. */
 #music-card{position:fixed;right:22px;top:438px;z-index:11;width:min(330px,88vw);
   padding:14px 16px;border-radius:18px;color:var(--ink);
-  background:linear-gradient(155deg,rgba(10,40,30,.90),rgba(4,16,28,.94));
-  border:1.5px solid rgba(125,255,138,.55);
-  box-shadow:0 24px 70px rgba(0,0,0,.6),0 0 44px rgba(125,255,138,.22),0 0 80px rgba(56,225,255,.14);
+  background:linear-gradient(155deg,rgba(52,26,10,.92),rgba(26,7,6,.95));
+  border:1.5px solid rgba(168,224,99,.55);
+  box-shadow:0 24px 70px rgba(0,0,0,.6),0 0 44px rgba(168,224,99,.22),0 0 80px rgba(255,122,60,.14);
   animation:music-in .7s cubic-bezier(.16,1.05,.3,1) both;
   transition:opacity .6s cubic-bezier(.2,.8,.25,1),transform .6s cubic-bezier(.2,.8,.25,1)}
 @keyframes music-in{from{opacity:0;transform:translateY(46px) scale(.88) rotateX(14deg)}}
 #music-card.closing{animation:music-out .4s ease-in both}
 @keyframes music-out{to{opacity:0;transform:translateY(40px) scale(.9)}}
 #music-head{display:flex;align-items:center;gap:10px}
-#music-title{font-size:11.5px;letter-spacing:.2em;color:#7dff8a;flex:1;
+#music-title{font-size:11.5px;letter-spacing:.2em;color:#a8e063;flex:1;
   white-space:nowrap}
 #music-state{font-size:9.5px;letter-spacing:.24em;color:var(--gold);white-space:nowrap}
 #music-close{padding:3px 10px;border-radius:999px}
@@ -389,13 +389,13 @@ body.expand-tracking #expand-hint{color:var(--gold)}
 #music-embed iframe{display:block;width:100%;border:0}
 #music-progress{height:4px;border-radius:99px;background:rgba(255,255,255,.13);
   margin-top:12px;overflow:hidden}
-#music-bar{display:block;height:100%;width:0;border-radius:99px;background:#7dff8a;
-  box-shadow:0 0 12px rgba(125,255,138,.8);transition:width .35s linear}
+#music-bar{display:block;height:100%;width:0;border-radius:99px;background:#a8e063;
+  box-shadow:0 0 12px rgba(168,224,99,.8);transition:width .35s linear}
 #music-controls{display:flex;align-items:center;gap:12px;margin-top:12px}
-#music-toggle{flex:1;padding:12px 10px;border-color:rgba(125,255,138,.7);color:#7dff8a}
-#music-toggle:hover{background:rgba(125,255,138,.14);color:#fff}
+#music-toggle{flex:1;padding:12px 10px;border-color:rgba(168,224,99,.7);color:#a8e063}
+#music-toggle:hover{background:rgba(168,224,99,.14);color:#fff}
 #music-toggle.attention{animation:open-pulse 1s ease-in-out infinite;
-  background:rgba(125,255,138,.2);color:#fff}
+  background:rgba(168,224,99,.2);color:#fff}
 #music-time{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums;
   white-space:nowrap}
 #music-next{padding:12px 14px}
@@ -412,3 +412,142 @@ body.perf-low .app-card .card-inner{animation:none}
 body.perf-low .trail-dot{display:none}
 body.perf-low #listening-chip{animation:none}
 body.perf-low .app-card{box-shadow:0 6px 18px rgba(0,0,0,.45)}
+
+/* ===== REDDISH-GOLDEN EMBER THEME (sir, 2026-12-24) =====
+   Warm aurora + rising embers behind the hologram. Transform/opacity
+   only, two fixed layers, no blur filters — no lag regression. */
+body::before{content:"";position:fixed;inset:-12%;z-index:0;pointer-events:none;
+  background:
+    radial-gradient(ellipse 55% 42% at 22% 18%,rgba(255,77,46,.20),transparent 65%),
+    radial-gradient(ellipse 50% 40% at 80% 24%,rgba(255,170,60,.16),transparent 65%),
+    radial-gradient(ellipse 62% 48% at 50% 88%,rgba(190,30,45,.18),transparent 68%),
+    radial-gradient(ellipse 34% 30% at 50% 46%,rgba(255,209,102,.10),transparent 70%);
+  animation:aurora-drift 16s ease-in-out infinite alternate}
+@keyframes aurora-drift{from{transform:translate3d(-1.5%,-1%,0) scale(1)}
+  to{transform:translate3d(1.5%,1.2%,0) scale(1.05)}}
+body::after{content:"";position:fixed;inset:0;z-index:1;pointer-events:none;opacity:.55;
+  background-image:
+    radial-gradient(circle 1.6px at 12% 82%,rgba(255,196,107,.9),transparent 60%),
+    radial-gradient(circle 1.2px at 28% 64%,rgba(255,122,60,.85),transparent 60%),
+    radial-gradient(circle 1.8px at 44% 90%,rgba(255,209,102,.8),transparent 60%),
+    radial-gradient(circle 1.1px at 61% 72%,rgba(255,90,122,.8),transparent 60%),
+    radial-gradient(circle 1.5px at 76% 86%,rgba(255,170,60,.9),transparent 60%),
+    radial-gradient(circle 1.2px at 88% 58%,rgba(255,196,107,.8),transparent 60%),
+    radial-gradient(circle 1px at 36% 38%,rgba(255,209,102,.6),transparent 60%),
+    radial-gradient(circle 1px at 68% 30%,rgba(255,122,60,.6),transparent 60%);
+  background-size:100% 130%;
+  animation:embers-rise 11s linear infinite}
+@keyframes embers-rise{from{background-position:0 18%}to{background-position:0 -32%}}
+#scene{z-index:2}
+body.perf-low::before,body.perf-low::after{animation:none}
+body.human-clean::before{opacity:.65}
+#title-block h1{background:linear-gradient(180deg,#fff6e3,#ffd166 55%,#ff7a2f);
+  -webkit-background-clip:text;background-clip:text;color:transparent;
+  filter:drop-shadow(0 0 16px rgba(255,122,60,.55))}
+.app-card{background:linear-gradient(150deg,rgba(74,25,14,.86),rgba(30,8,7,.82))}
+button.active{background:rgba(255,122,60,.22);border-color:var(--cyan)}
+#systems dd.ok{color:#a8e063}
+
+/* ===== TIMER / NOTES / STATUS utility cards ===== */
+#timer-card,#notes-stack,#status-card{position:fixed;z-index:11;color:var(--ink);
+  border-radius:18px;padding:16px 18px;
+  background:linear-gradient(155deg,rgba(70,24,14,.92),rgba(28,8,7,.95));
+  border:1.5px solid rgba(255,170,60,.6);
+  box-shadow:0 24px 70px rgba(0,0,0,.6),0 0 46px rgba(255,122,60,.28);
+  animation:music-in .65s cubic-bezier(.16,1.05,.3,1) both;
+  transition:opacity .6s cubic-bezier(.2,.8,.25,1),transform .6s cubic-bezier(.2,.8,.25,1)}
+#timer-card{left:22px;bottom:205px;width:216px;text-align:center}
+#timer-ring-wrap{position:relative;width:132px;height:132px;margin:0 auto}
+#timer-ring{width:132px;height:132px;transform:rotate(-90deg)}
+#timer-ring circle{fill:none;stroke-width:7;stroke-linecap:round}
+#timer-track{stroke:rgba(255,209,102,.18)}
+#timer-progress{stroke:url(#timer-grad);stroke:#ffaa3c;
+  filter:drop-shadow(0 0 7px rgba(255,170,60,.85));
+  transition:stroke-dashoffset .25s linear}
+#timer-time{position:absolute;inset:0;display:grid;place-items:center;
+  font-size:34px;font-weight:200;color:#fff;font-variant-numeric:tabular-nums;
+  text-shadow:0 0 20px rgba(255,170,60,.75)}
+#timer-label{font-size:11px;letter-spacing:.28em;color:var(--gold);margin-top:10px;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#timer-actions{display:flex;gap:9px;margin-top:13px}
+#timer-actions button{flex:1;padding:10px 6px}
+#timer-card.ringing{animation:timer-ring-pulse .7s ease-in-out infinite}
+@keyframes timer-ring-pulse{50%{box-shadow:0 0 70px rgba(255,170,60,.85);
+  border-color:var(--gold)}}
+.util-note{font-size:10.5px;line-height:1.5;color:var(--muted);margin-top:11px}
+#notes-stack{left:22px;top:150px;width:min(300px,86vw)}
+#notes-head,#status-head{display:flex;align-items:center;gap:9px;
+  font-size:11.5px;letter-spacing:.22em;color:var(--gold)}
+#notes-head span,#status-head span{flex:1}
+#notes-head button,#status-head button{padding:5px 11px;font-size:10px}
+#notes-list{display:grid;gap:9px;margin-top:13px}
+.note-card{padding:11px 13px;border-radius:12px;
+  background:linear-gradient(150deg,rgba(255,209,102,.15),rgba(255,122,60,.09));
+  border:1px solid rgba(255,209,102,.42);
+  box-shadow:0 8px 24px rgba(0,0,0,.35),0 0 16px rgba(255,170,60,.14) inset;
+  animation:music-in .5s cubic-bezier(.16,1.05,.3,1) both}
+.note-card p{font-size:14px;line-height:1.45;color:#fff6e3;word-break:break-word}
+.note-meta{display:flex;justify-content:space-between;align-items:center;margin-top:7px}
+.note-meta span{font-size:10px;letter-spacing:.18em;color:var(--muted)}
+.note-meta button{padding:2px 9px;border-radius:999px;font-size:11px}
+.note-empty{font-size:12.5px;line-height:1.5;color:var(--muted)}
+#status-card{right:22px;bottom:205px;width:min(330px,88vw)}
+#status-rows{display:grid;gap:11px;margin-top:15px}
+.status-row{display:flex;align-items:center;gap:12px;padding:12px 14px;
+  border-radius:12px;background:rgba(255,170,60,.07);
+  border:1px solid rgba(255,170,60,.28)}
+.status-row strong{flex:1;font-size:14px;letter-spacing:.14em;color:#fff}
+.status-state{font-size:10.5px;letter-spacing:.16em;color:var(--muted);
+  font-variant-numeric:tabular-nums;text-align:right}
+.status-dot{flex:none;width:12px;height:12px;border-radius:50%}
+.status-dot.up{background:#a8e063;box-shadow:0 0 14px rgba(168,224,99,.95)}
+.status-dot.down{background:#ff4d2e;box-shadow:0 0 14px rgba(255,77,46,.95)}
+.status-dot.unknown{background:var(--gold);box-shadow:0 0 14px rgba(255,209,102,.9)}
+.status-dot.checking{background:var(--gold);animation:pulse 1s ease-in-out infinite}
+body.human-clean #timer-card,body.human-clean #notes-stack,
+body.human-clean #status-card,body.model-expanded #notes-stack,
+body.model-expanded #status-card{opacity:0;transform:translateY(50px);
+  pointer-events:none}
+@media (max-width:900px){
+  #timer-card{left:12px;bottom:190px;width:188px}
+  #notes-stack{left:12px;bottom:190px}
+  #status-card{right:12px;bottom:190px}
+}
+
+/* HAND-ONLY DOCK — big pinch targets, hover glow + label lift.
+   Every feature reachable by point + pinch-hold (sir, 2026-12-24). */
+#feature-dock{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+#dock button{min-height:52px;padding:12px 20px;font-size:13.5px;border-radius:13px;
+  background:linear-gradient(155deg,rgba(74,25,14,.88),rgba(30,8,7,.9));
+  border:1.5px solid rgba(255,170,60,.45);
+  box-shadow:0 8px 26px rgba(0,0,0,.45),0 0 16px rgba(255,122,60,.14) inset;
+  transition:border-color .15s,box-shadow .2s,transform .18s,color .15s}
+#dock button:hover,#dock button:focus-visible{transform:translateY(-3px) scale(1.06);
+  border-color:var(--gold);color:#fff;
+  box-shadow:0 14px 36px rgba(0,0,0,.5),0 0 30px rgba(255,170,60,.55)}
+#feature-dock button{border-color:rgba(255,209,102,.6);color:#ffe3b3}
+#toolbar button{color:var(--muted)}
+#toolbar button.active{color:#fff;border-color:var(--gold);
+  box-shadow:0 0 28px rgba(255,170,60,.6)}
+#timer-chips{display:flex;gap:8px;margin-top:13px}
+#timer-chips button{flex:1;padding:12px 4px;font-size:14px;border-radius:11px}
+#timer-actions button,#music-controls button,#status-head button,
+#notes-head button{min-height:44px}
+.note-meta button{min-width:44px;min-height:36px}
+#notes-hand{width:100%;margin-top:12px;padding:13px}
+#hand-keyboard{margin-top:12px}
+#hand-draft{min-height:44px;padding:10px 13px;border-radius:11px;font-size:16px;
+  letter-spacing:.06em;color:#fff6e3;word-break:break-word;
+  background:rgba(255,209,102,.1);border:1px solid rgba(255,209,102,.45)}
+#hand-keys{display:grid;grid-template-columns:repeat(9,1fr);gap:6px;margin-top:10px}
+#hand-keys button{padding:12px 0;font-size:15px;border-radius:9px;min-height:46px}
+#hand-kb-actions{display:flex;gap:8px;margin-top:10px}
+#hand-kb-actions button{flex:1;padding:13px 6px}
+#hand-save{border-color:var(--gold);color:var(--gold)}
+@media (max-height:900px){#dock button{min-height:46px;padding:9px 15px;font-size:12.5px}}
+
+/* Utility cards take the left column: guide/systems sweep away so
+   nothing overlaps; camera lifts clear of the status card. */
+body.util-open #systems,body.util-open #gesture-guide{opacity:0;
+  transform:translateX(-70px);pointer-events:none}
+body.status-open #camera-box{bottom:452px}
