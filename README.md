@@ -121,3 +121,23 @@ Built for Kanishka Gupta.
 - Expand gesture simplified (2026-12-23 late): no fist arming, no finger
   pose — both hands apart expands, together shrinks, cumulative across
   passes, size held on hand removal. No two-hand pinch zoom.
+
+## Reddish-golden theme + utilities + hand-only control (2026-12-24)
+
+- Ember red / molten gold glowing theme across HUD, cards, guide,
+  models, aurora + rising embers background (transform/opacity only,
+  adaptive quality untouched).
+- Voice timer/reminder ("set timer 5 minutes", "remind me in 10
+  minutes to stretch") with countdown ring and spoken alarm; voice
+  notes ("note this …") saved in localStorage; live SoulSync +
+  Quorum health status card (real fetch, honest up/down/latency,
+  30s refresh while open).
+- Voice brain: strict wake/intent gating (unaddressed room speech
+  never triggers a reply; follow-ups work inside a 45s conversation
+  window), "sir" at most once per reply and not in consecutive
+  replies, repeated-phrase dedupe, conversation memory, calm witty
+  British-butler persona with Hinglish understanding.
+- Everything by hand: big dock targets (PREV/NEXT, WEATHER, HUMAN,
+  BACK, SUIT UP, MUSIC, EXPLODE, TIMER with 1/5/10/25m chips, NOTES
+  with a pinch hand-keyboard, STATUS) — point + pinch-hold, no
+  mouse or voice required.

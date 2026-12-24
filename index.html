@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Hologram Gesture Jarvis</title>
 <meta name="description" content="J.A.R.V.I.S hologram gesture interface — hand gestures and voice control in your browser.">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='50' cy='50' r='38' fill='none' stroke='%2338e1ff' stroke-width='8'/%3E%3Ccircle cx='50' cy='50' r='14' fill='%23ffd166'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='50' cy='50' r='38' fill='none' stroke='%23ff7a2f' stroke-width='8'/%3E%3Ccircle cx='50' cy='50' r='14' fill='%23ffd166'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="css/style.css">
 <script type="importmap">
 {"imports":{"three":"./js/vendor/three.module.js"}}
@@ -93,6 +93,10 @@
       <p>“Jarvis, suit up” or pinch-hold SUIT UP — armour flies in, assembles, reactor ignites. “Explode suit” / “assemble”.</p></div></li>
     <li><span class="g-icon">♫</span><div><strong>MUSIC</strong>
       <p>“Play/pause music” — Aujla Song card, pinch-hold PLAY too. “Next song” opens Spotify tab.</p></div></li>
+    <li><span class="g-icon">⏱</span><div><strong>TIMER · NOTES · STATUS</strong>
+      <p>“Set timer 5 minutes” · “note this …” · “show status”. By hand: pinch-hold TIMER / NOTES / STATUS below.</p></div></li>
+    <li><span class="g-icon">✋</span><div><strong>EVERYTHING BY HAND</strong>
+      <p>Point + pinch-hold any big dock button: PREV/NEXT, WEATHER, HUMAN, BACK, SUIT UP, MUSIC, EXPLODE, TIMER, NOTES, STATUS. No mouse or voice needed.</p></div></li>
   </ul>
   <p id="guide-tip">Tip: hand ~1 arm away, palm to camera, good light, near frame centre.</p>
 </aside>
@@ -146,6 +150,54 @@
      Spotify in its own tab — the embed API has no next-track control.</p>
 </section>
 
+<section id="timer-card" hidden aria-label="Timer">
+  <div id="timer-ring-wrap">
+    <svg id="timer-ring" viewBox="0 0 120 120" aria-hidden="true">
+      <circle id="timer-track" cx="60" cy="60" r="52"></circle>
+      <circle id="timer-progress" cx="60" cy="60" r="52"></circle>
+    </svg>
+    <div id="timer-time">5:00</div>
+  </div>
+  <div id="timer-label">TIMER</div>
+  <div id="timer-chips">
+    <button type="button" data-min="1">1m</button>
+    <button type="button" data-min="5">5m</button>
+    <button type="button" data-min="10">10m</button>
+    <button type="button" data-min="25">25m</button>
+  </div>
+  <div id="timer-actions">
+    <button id="timer-pause" type="button">PAUSE</button>
+    <button id="timer-cancel" type="button">CANCEL</button>
+  </div>
+  <p class="util-note">Say “set timer 5 minutes” or “remind me in 10 minutes to …”</p>
+</section>
+
+<section id="notes-stack" hidden aria-label="Voice notes">
+  <div id="notes-head"><span>✎ NOTES</span>
+    <button id="notes-clear" type="button">CLEAR ALL</button>
+    <button id="notes-close" type="button" aria-label="Hide notes">✕</button></div>
+  <div id="notes-list"></div>
+  <button id="notes-hand" type="button">✎ WRITE NOTE BY HAND</button>
+  <div id="hand-keyboard" hidden>
+    <div id="hand-draft">…</div>
+    <div id="hand-keys"></div>
+    <div id="hand-kb-actions">
+      <button id="hand-space" type="button">SPACE</button>
+      <button id="hand-back" type="button">⌫</button>
+      <button id="hand-save" type="button">SAVE NOTE</button>
+    </div>
+  </div>
+  <p class="util-note">Say “note this …” or write by hand below — saved on this device. Pinch-hold ✕ to remove one.</p>
+</section>
+
+<section id="status-card" hidden aria-label="Live project status">
+  <div id="status-head"><span>⬢ LIVE STATUS</span>
+    <button id="status-refresh" type="button">↻ CHECK</button>
+    <button id="status-close" type="button" aria-label="Hide status">✕</button></div>
+  <div id="status-rows"></div>
+  <p class="util-note" id="status-note">Real health check · refreshes every 30s while open</p>
+</section>
+
 <div id="expand-hint" hidden>EXPANDED · APPS INSIDE THE HOLOGRAM — PINCH A CARD TO OPEN IT · BOTH HANDS APART TO EXPAND MORE, TOGETHER TO SHRINK</div>
 <div id="clean-hint" hidden>Say “show me the weather” · “show cards” to bring everything back · Esc</div>
 
@@ -162,11 +214,21 @@
 
 <nav id="dock">
   <div id="model-tabs" role="tablist"></div>
+  <div id="feature-dock" aria-label="Hand controls — point and pinch-hold">
+    <button id="btn-prev" type="button" title="Previous hologram">‹ PREV</button>
+    <button id="btn-next" type="button" title="Next hologram">NEXT ›</button>
+    <button id="btn-weather" type="button" title="Weather card">☀ WEATHER</button>
+    <button id="btn-human" type="button" title="Human avatar / back to HUD">◉ HUMAN</button>
+    <button id="btn-back" type="button" title="Close / back">↩ BACK</button>
+  </div>
   <div id="toolbar">
     <button id="btn-gestures" type="button">◎ GESTURES</button>
     <button id="btn-voice" type="button">🎙 VOICE</button>
     <button id="btn-suit-up" type="button">⬢ SUIT UP</button>
     <button id="btn-music" type="button">♫ MUSIC</button>
+    <button id="btn-timer" type="button">⏱ TIMER</button>
+    <button id="btn-notes" type="button">✎ NOTES</button>
+    <button id="btn-status" type="button">⬢ STATUS</button>
     <button id="btn-explode" type="button">✦ EXPLODE</button>
     <button id="btn-reset" type="button">⟳ RESET VIEW</button>
     <button id="btn-fullscreen" type="button">⛶ FULLSCREEN</button>
@@ -212,6 +274,19 @@
         assembles piece by piece onto the silhouette, the reactor ignites
         and the eyes light. “Explode suit” separates every part in the
         air; “assemble” (or “assemble suit”) locks them back together.</li>
+    <li><strong>Everything by hand</strong> — every feature is reachable
+        with hands alone: point at a big dock button and pinch-hold to
+        press it (PREV/NEXT hologram, WEATHER, HUMAN, BACK, SUIT UP,
+        MUSIC, EXPLODE, TIMER with 1/5/10/25-minute chips, NOTES with a
+        hand keyboard, STATUS with refresh). Cards close with their ✕,
+        BACK, fist, or swipe.</li>
+    <li><strong>Timer, notes, status</strong> — “set timer 5 minutes”,
+        “remind me in 10 minutes to stretch” (countdown ring, alarm
+        speaks when done; “cancel timer” stops it). “Note this …” saves
+        a floating note on this device; pinch-hold its ✕ to remove it,
+        “clear all notes” wipes them. “Show status” live-checks the
+        SoulSync and Quorum backends — online or not, with real
+        response time, refreshed every 30 seconds while open.</li>
     <li><strong>Music</strong> — “play music” / “pause music” controls your
         Aujla Song Spotify playlist in the floating music card; pinch-hold
         its PLAY/PAUSE button by hand too. The Spotify embed API has no
