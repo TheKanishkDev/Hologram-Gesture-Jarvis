@@ -328,6 +328,7 @@ function earthGlobe() {
   iss.visible = false;
   let focusTarget = null;   // {rotY, rotX} while a city/ISS is selected
   let hoverSlow = 0, spinFactor = 1;  // finger near a city -> globe holds still
+  let hoverName = null, selectedName = null, liveT = 0;
   const live = {
     markers() {
       const out = [...cityMarkers];
@@ -349,6 +350,7 @@ function earthGlobe() {
     clearFocus() { focusTarget = null; hoverSlow = 0; },
     get focused() { return focusTarget !== null; },
     setSelected(name) {
+      selectedName = name;
       for (const m of cityMarkers) {
         const on = m.name === name;
         m.ring.scale.setScalar(on ? 2.1 : 1);
@@ -362,11 +364,26 @@ function earthGlobe() {
        dwell it; approaching eases the spin down. Released on leave. */
     setHover(name, slow = 0) {
       hoverSlow = Math.max(0, Math.min(1, slow));
-      for (const m of cityMarkers)
-        if (m.ring.scale.x < 2)
-          m.ring.scale.setScalar(m.name === name ? 2.0 : 1);
+      hoverName = name;
     },
     tick(dt) {
+      liveT += dt;
+      /* Obvious hover reaction (sir: cities gave NO reaction):
+         hovered ring PULSES big, dot swells, label brightens and
+         grows — visible even while the globe is still slowing. */
+      for (const m of cityMarkers) {
+        const hov = m.name === hoverName && m.name !== selectedName;
+        const sel = m.name === selectedName;
+        const pulse = 2.3 + Math.sin(liveT * 7) * 0.55;
+        m.ring.scale.setScalar(sel ? 2.1 : hov ? pulse : 1);
+        m.obj.scale.setScalar(sel ? 1.9 : hov ? 2.2 : 1);
+        m.label.material.opacity = sel || hov ? 1 : 0.75;
+        const ls = sel ? 0.85 : hov ? 0.92 : 0.62;
+        m.label.scale.set(ls, ls / 4, 1);
+      }
+      iss.scale.setScalar(hoverName === 'ISS' && selectedName !== 'ISS'
+        ? 1.9 + Math.sin(liveT * 7) * 0.25
+        : selectedName === 'ISS' ? 1.6 : 1);
       // Ease spin toward hover target: full stop near a city, full
       // revolve otherwise. Focus (selected city) always holds.
       const target = focusTarget ? 0 : 1 - hoverSlow;

@@ -143,14 +143,19 @@ export function conditionLabel(code) {
    approaches and show dwell progress. */
 export const MARKER_PICK_RADIUS = 190;
 export const MARKER_SLOW_RADIUS = 380;
-export function pickMarker(markers, x, y, radius = MARKER_PICK_RADIUS) {
-  let best = null, bestD = radius;
+export function pickMarker(markers, x, y, radius = MARKER_PICK_RADIUS,
+                           preferName = null) {
+  let best = null, bestD = radius, preferred = null;
   for (const m of markers) {
     if (!m.front) continue;
     const d = Math.hypot(m.sx - x, m.sy - y);
     if (d < bestD) { bestD = d; best = { ...m, dist: d }; }
+    if (preferName && m.name === preferName && d < radius * 1.3)
+      preferred = { ...m, dist: d };
   }
-  return best;
+  /* Sticky dwell: while sir holds on a city, a neighbour revolving
+     slightly nearer must not steal/reset the dwell every frame. */
+  return preferred || best;
 }
 
 /* How much to slow the globe spin for a finger `dist` px from the

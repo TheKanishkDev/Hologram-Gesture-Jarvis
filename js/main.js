@@ -810,21 +810,31 @@ const gestures = new GestureEngine($('camera'), $('landmarks'), {
        precise pinch on a moving target needed. City list rows dwell
        the same way. Pinch still works, with a grace window. */
     const rowEl = hitEl?.closest('.live-city, #live-iss-btn');
-    const nearMarker = (!twoHands && !h.fist && !rowEl &&
-      !hitEl?.closest('button, .holo-window'))
-      ? markerAt(cursor.tx, cursor.ty, MARKER_SLOW_RADIUS) : null;
+    /* Reaction must NEVER be gated: markers are visible whenever the
+       globe model is up, LIVE panel open or not, finger over a card
+       or not (sir: cities showed but gave no reaction at all — the
+       old liveVisible + button gates silently killed hover/dwell).
+       Only the actual SELECT (dwell/pinch) yields to UI under the
+       finger, so cards/buttons keep their own gestures. */
+    const overUI = !!hitEl?.closest('button, .holo-window');
+    const slowRadius = Math.max(MARKER_SLOW_RADIUS,
+      Math.min(innerWidth, innerHeight) * 0.45);
+    const nearMarker = (!twoHands && !h.fist && !rowEl)
+      ? markerAt(cursor.tx, cursor.ty, slowRadius,
+                 dwellLiveKey?.split(':')[1] || hoverLiveMarker?.name)
+      : null;
     hoverLiveMarker = nearMarker && nearMarker.dist <=
       Math.max(MARKER_PICK_RADIUS,
-               Math.min(innerWidth, innerHeight) * 0.26)
+               Math.min(innerWidth, innerHeight) * 0.30)
       ? nearMarker : null;
-    if (hoverLiveMarker) {
+    if (hoverLiveMarker && !overUI) {
       lastHoverLiveMarker = hoverLiveMarker;
       lastHoverLiveAt = now;
     }
-    if (liveVisible) globeLive()?.setHover(
+    if (MODELS[currentIndex]?.id === 'globe') globeLive()?.setHover(
       hoverLiveMarker?.name || nearMarker?.name || null,
       hoverSlowFactor(nearMarker?.dist ?? Infinity));
-    const dwellTarget = hoverLiveMarker
+    const dwellTarget = hoverLiveMarker && !overUI
       ? { kind: hoverLiveMarker.kind, name: hoverLiveMarker.name }
       : rowEl ? (rowEl.id === 'live-iss-btn'
           ? { kind: 'iss', name: 'ISS' }
@@ -1653,9 +1663,13 @@ $('live-detail').addEventListener('click', e => {
     openApp('ISS tracker', 'https://www.n2yo.com/?s=25544');
 });
 /* Which globe marker is under the fingertip right now (screen px)? */
-function markerAt(x, y, radius = MARKER_PICK_RADIUS) {
-  if (!liveVisible || MODELS[currentIndex]?.id !== 'globe' || !current)
+function markerAt(x, y, radius = MARKER_PICK_RADIUS, preferName = null) {
+  /* NOT gated on liveVisible: city markers render on the globe
+     whether or not the LIVE panel is open, so they must react
+     either way; selecting one opens the panel (selectLive). */
+  if (MODELS[currentIndex]?.id !== 'globe' || !current)
     return null;
+  camera.updateMatrixWorld();
   const live = globeLive(); if (!live) return null;
   const centre = new THREE.Vector3();
   current.group.getWorldPosition(centre);
@@ -1669,7 +1683,7 @@ function markerAt(x, y, radius = MARKER_PICK_RADIUS) {
       sx: (v.x * 0.5 + 0.5) * innerWidth,
       sy: (-v.y * 0.5 + 0.5) * innerHeight };
   });
-  return pickMarker(pts, x, y, radius);
+  return pickMarker(pts, x, y, radius, preferName);
 }
 
 /* Desk: hand keyboard -> Google / YouTube / Maps search. */
@@ -1977,12 +1991,21 @@ function applyDprTier() {
   document.body.classList.toggle('perf-low', dprTier >= 2);
   tierCooldownUntil = performance.now() + 1500;
 }
-function frame(now) {
-  $('scene').addEventListener('click', e => {
-  const m = markerAt(e.clientX, e.clientY);
+$('scene').addEventListener('click', e => {
+  const m = markerAt(e.clientX, e.clientY,
+    Math.max(MARKER_PICK_RADIUS, Math.min(innerWidth, innerHeight) * 0.30));
   if (m) selectLive(m.kind, m.name);
 });
-requestAnimationFrame(frame);
+/* Mouse hover gives the same obvious reaction when no hand is up. */
+addEventListener('pointermove', e => {
+  if (!cursorEl.hidden) return;   // hand owns hover while tracking
+  const m = markerAt(e.clientX, e.clientY,
+    Math.max(MARKER_SLOW_RADIUS, Math.min(innerWidth, innerHeight) * 0.45));
+  if (MODELS[currentIndex]?.id === 'globe') globeLive()?.setHover(m?.name || null,
+    hoverSlowFactor(m?.dist ?? Infinity));
+});
+function frame(now) {
+  requestAnimationFrame(frame);
   const dt = Math.max(0, Math.min(0.05, (now - lastT) / 1000)); lastT = now;
 
   fpsFrames++;
