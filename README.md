@@ -101,8 +101,11 @@ camera works). Opening via `file://` will NOT get camera.
   honestly instead of faked. DESK opens a hand keyboard to search
   Google / YouTube / Maps (app-open transition, own tab). Pinch-drag
   a window header to move it; pinch-drag inside a panel to scroll.
-  Interactive: point near a city marker and the globe slows then
-  stops; hold fingertip there (dwell), pinch (huge pick radius +
+  Interactive: point at a city marker and the globe STOPS (city
+  cannot revolve away); ONLY that city's weather + live local-time
+  card shows, swapping as you point city to city, and it stays big
+  on globe maximize and when apps are minimized (only globe).
+  Hold fingertip there (dwell), pinch (huge pick radius +
   grace), or hold on its big panel row —
   the planet rotates that city to face you, the revolve holds, and a
   detail panel shows real temp/condition/feels-like/local time/
