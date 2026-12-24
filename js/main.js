@@ -51,7 +51,7 @@ renderer.setClearColor(0x04070b);
    the single biggest fill cost. 1.25 looks the same on a hologram
    and renders ~30% fewer pixels; adaptive tiers below go lower
    only if the frame rate actually needs it, and recover after. */
-const DPR_TIERS = [Math.min(devicePixelRatio || 1, 1.25), 1, 0.85, 0.7];
+const DPR_TIERS = [...new Set([Math.min(devicePixelRatio || 1, 1.25), 1, 0.85, 0.7])];
 let dprTier = 0, pixelRatio = DPR_TIERS[0];
 renderer.setPixelRatio(pixelRatio);
 const scene = new THREE.Scene();
@@ -369,7 +369,7 @@ addEventListener('pointermove', e => {
 });
 addEventListener('pointerleave', () => { pointerWorld.active = false; });
 
-let weatherOpen = false, modelEnter = 1;
+let weatherOpen = false, modelEnter = 1, modelEnterDir = 1, modelBaseX = 0;
 /* EXPAND MODE (sir's rules): both hands apart expands, together shrinks,
    cumulative across passes. Past the threshold everything else sweeps
    away, cards come INSIDE the globe, and it STAYS expanded when the
@@ -404,15 +404,29 @@ function exitExpand(announce = false, preserveScale = false) {
 /* SUIT-UP state (sequence math in suit-up.js). Declared before
    selectModel so switching models always cancels a running sequence. */
 const suitUp = { active: false, elapsed: 0, spoken: false, freeze: null };
-function selectModel(i, announce = false) {
+const modelCache = new Map();   // build once, reuse: no rebuild hitch on switch
+function selectModel(i, announce = false, dir = 0) {
   suitUp.active = false; suitUp.freeze = null;
   if (expandMode) exitExpand();
-  currentIndex = (i + MODELS.length) % MODELS.length;
-  if (current) { scene.remove(current.group); dispose(current.group); }
-  current = MODELS[currentIndex].build();
+  const nextIndex = (i + MODELS.length) % MODELS.length;
+  // Entry sweeps in from the side sir swiped toward (tab clicks infer it).
+  modelEnterDir = dir || Math.sign(nextIndex - currentIndex) || 1;
+  currentIndex = nextIndex;
+  if (current) scene.remove(current.group);
+  if (!modelCache.has(currentIndex)) {
+    const built = MODELS[currentIndex].build();
+    built.baseScale = built.group.scale.x || 1;
+    built.baseY = built.group.position.y || 0;
+    modelCache.set(currentIndex, built);
+  }
+  current = modelCache.get(currentIndex);
+  // Reset transient state so a cached model re-enters clean every time.
+  current.group.position.set(0, current.baseY, 0);
+  current.group.rotation.set(0, 0, 0);
+  current.explode?.forEach(part => {
+    part.position.copy(part.userData.home); part.rotation.set(0, 0, 0);
+  });
   modelEnter = 0; view.rotY = 0; view.rotX = 0.05;  // clean heroic entry
-  current.baseScale = current.group.scale.x || 1;
-  current.baseY = current.group.position.y || 0;
   scene.add(current.group);
   exploded = false; explodeT = 0;
   $('btn-explode').classList.toggle('active', false);
@@ -425,9 +439,6 @@ function selectModel(i, announce = false) {
   $('model-facts').innerHTML = m.facts.map(f => `<li>${f}</li>`).join('');
   [...tabsEl.children].forEach((b, k) => b.classList.toggle('active', k === currentIndex));
   if (announce) announceLine(`${m.name.toLowerCase()} hologram, sir.`);
-}
-function dispose(obj) {
-  obj.traverse(o => { o.geometry?.dispose(); o.material?.dispose?.(); });
 }
 /* Proper app opening — ANOTHER tab, Jarvis page stays open (sir's rule).
    No primed app window (sir removed it): apps open directly via
@@ -849,7 +860,7 @@ const gestures = new GestureEngine($('camera'), $('landmarks'), {
     } else rotVel.x = rotVel.y = 0;
     if (pinchBtn) {
       if (!h.pinch) pinchBtn = null;
-      else if (now - pinchBtnSince >= 220) { pinchBtn.click(); pinchBtn = null; }
+      else if (now - pinchBtnSince >= 140) { pinchBtn.click(); pinchBtn = null; }
     }
     if (pinchFrozenScale !== null &&
         (modeLock.mode === 'pinch-model' || modeLock.mode === 'pinch-carry')) {
@@ -911,7 +922,7 @@ const gestures = new GestureEngine($('camera'), $('landmarks'), {
       else if (weatherOpen) { closeWeather(true); }
       else if (expandedCard !== null) { closeCard(true); }
       else { const nextIdx = (currentIndex + swipeDir + MODELS.length) % MODELS.length;
-             selectModel(nextIdx, true); }
+             selectModel(nextIdx, true, swipeDir); }
     }
 
     /* Expand/shrink sizing is owned by ExpandGesture above (both hands
@@ -1508,6 +1519,12 @@ if (params.has('timer')) startTimer(Math.max(5, parseInt(params.get('timer')) ||
 if (params.has('notes')) { if (params.get('notes')) notes = saveNotes(localStorage, addNote(notes, params.get('notes'))); showNotes(); }
 if (params.has('status')) showStatus();
 const sessionStart = performance.now();
+const telEls = Object.fromEntries(['fps','tel-render','tel-fps-bar','tel-rot',
+  'tel-scale','tel-scale-bar','rail-fps','rail-model','rail-scale','rail-rot',
+  'rail-net','rail-tracking','tel-tracking','rail-gesture','rail-camera',
+  'rail-mode','tel-uptime','stat-rot','stat-scale','sys-camera','sys-gesture']
+  .map(id => [id, $(id)]));
+const setText = (el, v) => { if (el && el.textContent !== v) el.textContent = v; };
 let lastT = performance.now(), fpsFrames = 0, fpsSince = lastT,
     lowFpsStreak = 0, highFpsStreak = 0, tierCooldownUntil = 0;
 function applyDprTier() {
@@ -1516,7 +1533,7 @@ function applyDprTier() {
   /* Lowest tiers also pause decorative CSS animation (card float,
      trail dots) — gestures/models/cards all keep working. */
   document.body.classList.toggle('perf-low', dprTier >= 2);
-  tierCooldownUntil = performance.now() + 2500;
+  tierCooldownUntil = performance.now() + 1500;
 }
 function frame(now) {
   requestAnimationFrame(frame);
@@ -1525,33 +1542,33 @@ function frame(now) {
   fpsFrames++;
   if (now - fpsSince >= 500) {
     const fps = Math.round(fpsFrames * 1000 / (now - fpsSince));
-    $('fps').textContent = fps;
-    /* Telemetry rails: real values only, refreshed with the FPS tick. */
-    $('tel-render').textContent = `${fps} FPS · DPR ${DPR_TIERS[dprTier].toFixed(2)}`;
-    $('tel-fps-bar').style.width = `${Math.min(100, fps / 60 * 100)}%`;
-    $('tel-rot').textContent =
-      `${Math.round(THREE.MathUtils.radToDeg(view.rotY) % 360)}°`;
-    $('tel-scale').textContent = `${Math.round(view.scale * 100)}%`;
-    $('tel-scale-bar').style.width = `${Math.min(100, view.scale / 2.6 * 100)}%`;
+    setText(telEls.fps, String(fps));
+    setText(telEls['tel-render'], `${fps} FPS \u00b7 DPR ${DPR_TIERS[dprTier].toFixed(2)}`);
+    telEls['tel-fps-bar'].style.width = `${Math.min(100, fps / 60 * 100)}%`;
+    const rotDeg = `${Math.round(THREE.MathUtils.radToDeg(view.rotY) % 360)}\u00b0`;
+    const scalePct = `${Math.round(view.scale * 100)}%`;
+    setText(telEls['tel-rot'], rotDeg); setText(telEls['rail-rot'], rotDeg);
+    setText(telEls['tel-scale'], scalePct); setText(telEls['rail-scale'], scalePct);
+    telEls['tel-scale-bar'].style.width = `${Math.min(100, view.scale / 2.6 * 100)}%`;
     const up = Math.floor((now - sessionStart) / 1000);
-    const rail = (id,v)=>{ const el=$(id); if(el) el.textContent=v; };
-    rail('rail-fps', `${fps} FPS`); rail('rail-model', MODELS[currentIndex].name);
-    rail('rail-scale', `${Math.round(view.scale*100)}%`);
-    rail('rail-rot', `${Math.round(THREE.MathUtils.radToDeg(view.rotY)%360)}°`);
-    rail('rail-net', navigator.onLine ? 'ONLINE' : 'OFFLINE');
-    rail('rail-tracking', $('sys-camera').textContent);
-    rail('tel-tracking', $('sys-camera').textContent);
-    rail('rail-gesture', $('sys-gesture').textContent);
-    rail('rail-camera', $('sys-camera').textContent); rail('rail-mode', expandMode ? 'EXPANDED' : 'AMBIENT');
-    $('tel-uptime').textContent =
-      `${String(Math.floor(up / 60)).padStart(2, '0')}:${String(up % 60).padStart(2, '0')}`;
+    setText(telEls['rail-fps'], `${fps} FPS`);
+    setText(telEls['rail-model'], MODELS[currentIndex].name);
+    setText(telEls['rail-net'], navigator.onLine ? 'ONLINE' : 'OFFLINE');
+    setText(telEls['rail-tracking'], telEls['sys-camera'].textContent);
+    setText(telEls['tel-tracking'], telEls['sys-camera'].textContent);
+    setText(telEls['rail-gesture'], telEls['sys-gesture'].textContent);
+    setText(telEls['rail-camera'], telEls['sys-camera'].textContent);
+    setText(telEls['rail-mode'], expandMode ? 'EXPANDED' : 'AMBIENT');
+    setText(telEls['tel-uptime'],
+      `${String(Math.floor(up / 60)).padStart(2, '0')}:${String(up % 60).padStart(2, '0')}`);
     fpsFrames = 0; fpsSince = now;
     /* Adaptive quality with hysteresis: step DOWN fast when lagging
        (<50fps twice), step back UP only after sustained 58+ so the
        resolution never oscillates. Cooldown after every change. */
     if (now > tierCooldownUntil) {
       if (fps < 50 && dprTier < DPR_TIERS.length - 1) {
-        if (++lowFpsStreak >= 2) { dprTier++; applyDprTier(); lowFpsStreak = 0; }
+        // Clearly lagging (<42) steps down at once; borderline needs two.
+        if (fps < 42 || ++lowFpsStreak >= 2) { dprTier++; applyDprTier(); lowFpsStreak = 0; }
         highFpsStreak = 0;
       } else if (fps >= 58 && dprTier > 0) {
         if (++highFpsStreak >= 6) { dprTier--; applyDprTier(); highFpsStreak = 0; }
@@ -1590,10 +1607,11 @@ function frame(now) {
     current.group.scale.setScalar(
       visualScale * (current.baseScale || 1) *
       (0.72 + 0.28 * enterEase));
-    current.group.rotation.y += (1 - enterEase) * 0.9;   // sweep-in spin
+    current.group.rotation.y += (1 - enterEase) * 0.9 * modelEnterDir; // sweep from swipe side
     current.group.position.y = (current.baseY || 0) + Math.sin(now * 0.0009) * 0.07;
     const targetX = weatherOpen ? -0.85 : 0;      // make room for the card
-    current.group.position.x += (targetX - current.group.position.x) * Math.min(1, dt * 2.6);
+    modelBaseX += (targetX - modelBaseX) * Math.min(1, dt * 2.6);
+    current.group.position.x = modelBaseX + (1 - enterEase) * 1.6 * modelEnterDir;
     for (const s of current.spin) {
       if (s.curve) s.curve.getPoint(
         (now * 0.0001 * s.speed * 10 + s.offset) % 1, s.o.position);
@@ -1634,10 +1652,8 @@ function frame(now) {
         p.rotation.z *= 1 - Math.min(1, dt * 8);
       }
   }
-  const rotTxt = `${Math.round(THREE.MathUtils.radToDeg(view.rotY) % 360)}°`;
-  if ($('stat-rot').textContent !== rotTxt) $('stat-rot').textContent = rotTxt;
-  const scaleTxt = `${Math.round(view.scale * 100)}%`;
-  if ($('stat-scale').textContent !== scaleTxt) $('stat-scale').textContent = scaleTxt;
+  setText(telEls['stat-rot'], `${Math.round(THREE.MathUtils.radToDeg(view.rotY) % 360)}°`);
+  setText(telEls['stat-scale'], `${Math.round(view.scale * 100)}%`);
 
   /* Living layer: gesture activity drives glow energy; fingertip
      (or pointer) parts the motes, tilts nearby cards, parallaxes. */
@@ -1651,7 +1667,6 @@ function frame(now) {
   }
   updateMotes(dt, now, phaseEnergy);
   coreLight.intensity = 10 + phaseEnergy * 16;
-  coreLight.color.setHex(0x7fd4ea);
   if (current?.pulse)
     for (const p of current.pulse)
       p.mat.opacity = Math.min(1, p.base * (0.72 + phaseEnergy * 0.55));
@@ -1662,8 +1677,8 @@ function frame(now) {
   camera.lookAt(0, 0.05, 0);
 
   stepCards(dt);
-  cursor.x += (cursor.tx - cursor.x) * Math.min(1, dt * 26);
-  cursor.y += (cursor.ty - cursor.y) * Math.min(1, dt * 26);
+  cursor.x += (cursor.tx - cursor.x) * Math.min(1, dt * 40);
+  cursor.y += (cursor.ty - cursor.y) * Math.min(1, dt * 40);
   if (!cursorEl.hidden) {
     cursorEl.style.transform = `translate(${cursor.x}px,${cursor.y}px)`;
     trail.forEach((dot, i) => {

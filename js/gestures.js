@@ -298,7 +298,7 @@ export const mapCursor = p => ({ x: remap(p.x, 0.14, 0.86), y: remap(p.y, 0.10, 
 
 /* Stricter confirmation: a gesture must be held deliberately before it
    counts, so normal hand movement never triggers an action. */
-const HOLD_MS = { pinch: 90, fist: 200, openHand: 200, point: 40 };
+const HOLD_MS = { pinch: 50, fist: 120, openHand: 120, point: 0 };
 
 /* CENTER-START air swipe — sir's exact rule (2026-12-24): a swipe
    counts ONLY when the hand starts near the MIDDLE of the screen and
@@ -528,7 +528,7 @@ class GestureState {
       this.state = want; this.candidate = null; this.votes = [];
       if (prev === 'fist' || prev === 'openHand' ||
           want === 'fist' || want === 'openHand')
-        this.settleUntil = now + 180;
+        this.settleUntil = now + 120;
     }
     h.pinch = this.state === 'pinch';
     h.fist = this.state === 'fist';
