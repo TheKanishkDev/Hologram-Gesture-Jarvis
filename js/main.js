@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { MODELS } from './models.js';
 import { GestureEngine, permissionMessage, swipeDirection } from './gestures.js';
 import { VoiceEngine } from './voice.js';
-import { converse } from './brain.js';
+import { converse, extractIntent } from './brain.js';
 import { analyzeIntent } from './intent.js';
 import { ModeLock } from './mode-lock.js';
 import { ExpandGesture } from './expand-gesture.js';
@@ -17,31 +17,31 @@ import { formatCountdown, describeDuration, loadNotes, saveNotes,
 const $ = id => document.getElementById(id);
 /* Floating app cards (NEXUS ring). x/y = centre % of viewport. */
 const APPS = [
-  { id:'chrome', name:'Chrome', icon:'◎', accent:'#ffd166', x:50,   y:18, depth:.55,
+  { id:'chrome', name:'Chrome', icon:'◎', accent:'#ffd166', x:50,   y:17, depth:.55,
     status:'Google · web', url:'https://www.google.com', voice:['chrome','google','browser','crome','chrom'],
     desc:'The web, sir — search, browse and open anything in Chrome.' },
-  { id:'mail', name:'Mail', icon:'✉', accent:'#ff7a6b', x:30.7, y:23.5, depth:.85,
+  { id:'mail', name:'Mail', icon:'✉', accent:'#ff7a6b', x:29,   y:22, depth:.85,
     status:'Gmail · inbox', url:'https://mail.google.com', voice:['mail','gmail','email','inbox','mails'],
     desc:'Your Gmail inbox, sir — recruiter updates, interview mail and everything important.' },
-  { id:'youtube', name:'YouTube', icon:'▶', accent:'#ff5a5a', x:69.3, y:23.5, depth:.85,
+  { id:'youtube', name:'YouTube', icon:'▶', accent:'#ff5a5a', x:71,   y:22, depth:.85,
     status:'Videos · channel', url:'https://www.youtube.com', voice:['youtube','you tube','u tube','youtub'],
     desc:'YouTube, sir — your channel, demos and everything you watch.' },
-  { id:'whatsapp', name:'WhatsApp', icon:'☎', accent:'#ffb35c', x:24.6, y:41.6, depth:1,
+  { id:'whatsapp', name:'WhatsApp', icon:'☎', accent:'#ffb35c', x:21.5, y:41, depth:1,
     status:'Chats · web', url:'https://web.whatsapp.com', voice:['whatsapp','whats app'],
     desc:'WhatsApp Web, sir — your chats on the big screen.' },
-  { id:'soulsync', name:'SoulSync', icon:'♥', accent:'#ff8fc7', x:75.4, y:41.6, depth:1,
+  { id:'soulsync', name:'SoulSync', icon:'♥', accent:'#ff8fc7', x:78.5, y:41, depth:1,
     status:'Live · AI platform', url:'https://soul-sync-ai-ten.vercel.app', voice:['soulsync','soul sync','soul sink','sole sync'],
     desc:'SoulSync, sir — your live AI matrimonial platform.' },
-  { id:'quorum', name:'Quorum', icon:'⬡', accent:'#ff5a7a', x:26.6, y:62.5, depth:.9,
+  { id:'quorum', name:'Quorum', icon:'⬡', accent:'#ff5a7a', x:23.5, y:61, depth:.9,
     status:'Live · Raft lab', url:'https://quorum-frontend-sand.vercel.app', voice:['quorum','forum','quorum lab'],
     desc:'Quorum, sir — five nodes, one replicated log. Your distributed consensus lab.' },
-  { id:'github', name:'GitHub', icon:'⌘', accent:'#ffe3b3', x:73.4, y:62.5, depth:.9,
+  { id:'github', name:'GitHub', icon:'⌘', accent:'#ffe3b3', x:76.5, y:61, depth:.9,
     status:'Code · repos', url:'https://github.com/TheKanishkDev', voice:['github','git hub','get hub'],
     desc:'GitHub, sir — your repositories and code.' },
-  { id:'linkedin', name:'LinkedIn', icon:'in', accent:'#ffc46b', x:40.8, y:76, depth:.7,
+  { id:'linkedin', name:'LinkedIn', icon:'in', accent:'#ffc46b', x:41,   y:78, depth:.7,
     status:'Profile · network', url:'https://www.linkedin.com/in/kanishkagupta1609/', voice:['linkedin','linked in','link din'],
     desc:'LinkedIn, sir — your profile and professional network.' },
-  { id:'spotify', name:'Spotify', icon:'♫', accent:'#a8e063', x:59.2, y:76, depth:.7,
+  { id:'spotify', name:'Spotify', icon:'♫', accent:'#a8e063', x:59,   y:78, depth:.7,
     status:'Music · playlists', url:'https://open.spotify.com', voice:['spotify','spotty fy','spot if i'],
     desc:'Spotify, sir — your music and playlists.' },
 ];
@@ -503,8 +503,23 @@ const voice = new VoiceEngine({
    Ambiguous hearing asks sir first; fragments/background do nothing.
    The human avatar appears ONLY on an explicit "switch to human". */
 let pendingIntent = null, pendingAt = 0;
+const chatHistory = [];
+const recentReplies = [];
 let lastInteractionAt = 0;  // active-conversation window for follow-ups
+function showIntentChip(intent) {
+  const chip = $('intent-chip'); if (!chip) return;
+  const label = intent.confirmLabel ||
+    (intent.kind === 'open-app' ? `open ${APPS[intent.target]?.name}` :
+     intent.kind === 'model' ? `show ${MODELS[intent.target]?.name}` :
+     intent.kind.replace(/-/g, ' '));
+  chip.textContent = '→ ' + String(label).toUpperCase();
+  chip.hidden = false;
+  clearTimeout(showIntentChip._t);
+  showIntentChip._t = setTimeout(() => { chip.hidden = true; }, 4200);
+}
 function executeIntent(intent, raw) {
+  if (!['converse','converse-maybe','ignore'].includes(intent.kind))
+    showIntentChip(intent);
   switch (intent.kind) {
     case 'back':
       if (statusVisible) return hideStatus(true);
@@ -568,15 +583,38 @@ function executeIntent(intent, raw) {
       // Unaddressed speech is room background UNLESS sir is already in
       // conversation with Jarvis (follow-up window) or in clean human
       // mode. No random reactions to the room/TV/other people.
-      if (cleanMode || Date.now() - lastInteractionAt < 45000)
+      if (cleanMode || Date.now() - lastInteractionAt < 120000)
         return talkToJarvis(raw);
       return;
     default: return;   // ignore: fragments and noise never act
   }
 }
-function handleCommand(raw, meta = {}) {
-  const intent = analyzeIntent(raw,
+async function handleCommand(raw, meta = {}) {
+  let intent = analyzeIntent(raw,
     { apps: APPS, models: MODELS, confidence: meta.confidence ?? 1 });
+  /* Free-form layer: no clear local action but sir clearly asked for
+     something (addressed / directed question / active conversation)
+     → AI maps his natural words to an allowed action. Local semantic
+     matching above stays instant for clear commands. */
+  const inConversation = cleanMode || Date.now() - lastInteractionAt < 120000;
+  if ((intent.kind === 'converse' ||
+       (intent.kind === 'converse-maybe' && inConversation)) &&
+      String(raw).trim().split(/\s+/).length >= 3) {
+    $('transcript').textContent = `“${raw}”`;
+    const ai = await extractIntent(raw,
+      { apps: APPS, models: MODELS, history: chatHistory });
+    if (ai && ai.kind !== 'converse') {
+      intent = ai;
+    } else if (ai?.reply) {
+      lastInteractionAt = Date.now();
+      chatHistory.push(`Sir: ${raw}`, `Jarvis: ${ai.reply}`);
+      if (chatHistory.length > 12) chatHistory.splice(0, chatHistory.length - 12);
+      recentReplies.push(ai.reply);
+      if (recentReplies.length > 4) recentReplies.shift();
+      $('transcript').textContent = ai.reply;
+      return voice.speak(ai.reply);
+    }
+  }
   if (intent.kind === 'confirm-yes' && pendingIntent &&
       Date.now() - pendingAt < 15000) {
     const go = pendingIntent; pendingIntent = null;
@@ -601,8 +639,6 @@ function handleCommand(raw, meta = {}) {
   executeIntent(intent, raw);
 }
 
-const chatHistory = [];
-const recentReplies = [];
 let thinking = false;
 async function talkToJarvis(text) {
   if (thinking) return;
@@ -660,10 +696,8 @@ const gestures = new GestureEngine($('camera'), $('landmarks'), {
       if (!lastHandSeenAt || nowMs() - lastHandSeenAt > 300) cursorEl.hidden = true;
       document.querySelectorAll('.trail-dot').forEach(d => d.hidden = true);
       const chip0 = $('gesture-chip');
-      chip0.hidden = false;
-      chip0.textContent = expandMode
-        ? 'EXPANDED — STAYS EXPANDED, SIR. BOTH HANDS APART / TOGETHER TO RESIZE'
-        : 'SHOW YOUR HAND TO THE CAMERA, SIR';
+      chip0.hidden = !expandMode;
+      chip0.textContent = 'EXPANDED';
       $('sys-gesture').textContent = expandMode ? 'EXPANDED (LATCHED)' : 'NO HAND';
       $('camera-caption').textContent = 'HAND TRACKING · NO HAND SEEN';
       prevPalmX = prevTwoHand = null; prevCursorPx = null; zoomDistSmooth = null;
@@ -788,25 +822,17 @@ const gestures = new GestureEngine($('camera'), $('landmarks'), {
 
     const focusedName = APPS[focusedCard].name;
     const gestureLabel =
-      expandActive
-        ? `${expandGesture.direction < 0 ? 'SHRINKING' : 'EXPANDING'} ${Math.round(view.targetScale * 100)}% — HANDS APART EXPANDS · TOGETHER SHRINKS · SIZE STAYS`
-      : twoHands ? 'BOTH HANDS — MOVE APART TO EXPAND · TOGETHER TO SHRINK'
-      : h.fist && fistArmedAt ? (expandedCard === null
-          ? `FIST — FROZEN. OPEN YOUR HAND TO OPEN ${focusedName.toUpperCase()}`
-          : 'FIST — FROZEN. OPEN YOUR HAND TO CLOSE')
-      : openConfirmSince ? `OPEN HAND HELD — OPENING ${focusedName.toUpperCase()}…`
-      : h.fist ? 'FIST · FROZEN — HOLD A MOMENT…'
-      : dragCard >= 0 ? `CARRYING ${APPS[dragCard].name.toUpperCase()} — ONLY THIS CARD TRACKS NOW. RELEASE TO DROP`
-      : h.pointing ? `POINTING · CURSOR ON YOUR FINGERTIP — HOVER A CARD TO FOCUS IT`
-      : h.pinch ? `PINCH · HOLDING ${MODELS[currentIndex].name} — DRAG TO ROTATE, RELEASE TO SETTLE`
-      : h.openHand ? (weatherOpen ? 'OPEN HAND · SWIPE TO DISMISS WEATHER'
-          : expandedCard === null
-          ? (expandMode ? 'OPEN HAND · SWIPE TO EXIT EXPANDED MODE'
-             : cleanMode ? 'OPEN HAND · SWIPE LEFT / RIGHT TO SWITCH HOLOGRAM'
-             : `OPEN HAND · SWIPE TO SWITCH HOLOGRAM · FIST THEN OPEN OPENS ${focusedName.toUpperCase()}`)
-          : 'OPEN HAND · SWIPE OR FIST TO CLOSE CARD')
-      : hoverCard ? `POINT · ${APPS[+hoverCard.dataset.index].name.toUpperCase()} — ${expandMode ? 'PINCH OR FIST-OPEN TO OPEN THE APP DIRECTLY' : 'FIST, THEN OPEN HAND, TO OPEN IT'}`
-      : 'POINT · MOVE YOUR FINGER OVER A CARD';
+      expandActive ? `${expandGesture.direction < 0 ? 'SHRINKING' : 'EXPANDING'} ${Math.round(view.targetScale * 100)}%`
+      : twoHands ? 'BOTH HANDS · APART / TOGETHER'
+      : h.fist && fistArmedAt ? `FIST · OPEN HAND = OPEN ${focusedName.toUpperCase()}`
+      : openConfirmSince ? `OPENING ${focusedName.toUpperCase()}…`
+      : h.fist ? 'FIST · FROZEN'
+      : dragCard >= 0 ? `CARRYING ${APPS[dragCard].name.toUpperCase()}`
+      : h.pointing ? 'POINT'
+      : h.pinch ? 'PINCH · ROTATE'
+      : h.openHand ? 'OPEN HAND · SWIPE'
+      : hoverCard ? `POINT · ${APPS[+hoverCard.dataset.index].name.toUpperCase()}`
+      : 'POINT';
     if (chip.textContent !== gestureLabel) {
       chip.textContent = gestureLabel;
       $('sys-gesture').textContent = gestureLabel;
@@ -1385,6 +1411,19 @@ $('guide-toggle').addEventListener('click', () => {
   const g = $('gesture-guide');
   g.classList.toggle('collapsed');
   $('guide-toggle').textContent = g.classList.contains('collapsed') ? '+' : '—';
+});
+$('btn-more').addEventListener('click', () => {
+  const m = $('dock-menu'); m.hidden = !m.hidden;
+  $('btn-more').classList.toggle('active', !m.hidden);
+});
+$('btn-guide').addEventListener('click', () => {
+  const g = $('gesture-guide'); g.hidden = !g.hidden;
+  $('btn-guide').classList.toggle('active', !g.hidden);
+});
+$('btn-info').addEventListener('click', () => {
+  const open = $('systems').hidden;
+  $('systems').hidden = !open; $('model-info').hidden = !open;
+  $('btn-info').classList.toggle('active', open);
 });
 $('camera-box').addEventListener('click', () =>
   $('camera-box').classList.toggle('mini'));
