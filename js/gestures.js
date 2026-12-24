@@ -328,7 +328,7 @@ const inSwipeCenter = x => x >= SWIPE_CENTER_MIN && x <= SWIPE_CENTER_MAX;
    starts at a side, ends in the center (return stroke), or only
    wiggles in the middle returns 0. */
 export function swipeDirection(trail, now, opts = {}) {
-  const peakMin = opts.peakMin ?? 0.50, avgMin = opts.avgMin ?? 0.40;
+  const peakMin = opts.peakMin ?? 0.55, avgMin = opts.avgMin ?? 0.50;
   if (!trail || trail.length < 4) return 0;
   const last = trail[trail.length - 1];
   if (now !== undefined && now - last.t > 140) return 0;   // stale trail
@@ -339,13 +339,13 @@ export function swipeDirection(trail, now, opts = {}) {
     const first = trail[s];
     if (!inSwipeCenter(first.x)) continue;   // stroke must start middle
     const dtMs = last.t - first.t;
-    if (dtMs > 650) continue;
+    if (dtMs > 520) continue;
     if (dtMs < 70) break;
     const dx = last.x - first.x, dy = last.y - first.y;
     if (Math.sign(dx) !== dir) continue;
     const adx = Math.abs(dx);
-    if (adx < 0.15) continue;              // real middle-to-side travel
-    if (adx < Math.abs(dy) * 1.35) continue;               // mostly horizontal
+    if (adx < 0.18) continue;              // real middle-to-side travel
+    if (adx < Math.abs(dy) * 1.6) continue;               // mostly horizontal
     const avgVel = adx / dtMs * 1000;                      // frame-widths / s
     if (avgVel < avgMin) continue;         // slow traverse is not a swipe
     let path = 0, peakVel = 0;
@@ -362,7 +362,7 @@ export function swipeDirection(trail, now, opts = {}) {
         }
       }
     }
-    if (path > 0 && adx / path < 0.62) continue;           // wiggle / reversal
+    if (path > 0 && adx / path < 0.70) continue;           // wiggle / reversal
     if (peakVel < peakMin) continue;                       // never actually fast
     return dir;
   }
@@ -452,7 +452,7 @@ export class SwipeDetector {
     this.wasCenter = false;
     if (this.exitAt === null) this.exitAt = now;
     const dir = swipeDirection(this.trail, now,
-      pointing ? { peakMin: 0.85, avgMin: 0.60 } : {});
+      pointing ? { peakMin: 0.85, avgMin: 0.65 } : {});
     if (dir !== 0) {
       this.#disarm(true);          // return stroke can never flip back
       this.lastFireAt = now;
@@ -460,7 +460,7 @@ export class SwipeDetector {
     }
     /* Stroke spent: outside the middle too long without a valid
        middle-to-side crossing (side hover / slow traverse). */
-    if (now - this.exitAt > 650) this.#disarm(true);
+    if (now - this.exitAt > 520) this.#disarm(true);
     return 0;
   }
 }

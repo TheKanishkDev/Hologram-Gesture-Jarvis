@@ -67,6 +67,80 @@ const rimLight = new THREE.DirectionalLight(0x6fc3d8, 2.0);
 rimLight.position.set(-6, 3, -5); scene.add(rimLight);
 const emberLight = new THREE.PointLight(0xff8a3c, 26, 22);
 emberLight.position.set(0, -3.4, 3.2); scene.add(emberLight);
+const coreLight = new THREE.PointLight(0x7fd4ea, 14, 14);
+coreLight.position.set(0, 0.3, 3.4); scene.add(coreLight);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.12;
+/* Studio environment for real metal reflections: a tiny gradient room
+   baked once through PMREM — premium speculars, zero per-frame cost. */
+{
+  const envScene = new THREE.Scene();
+  const panel = (color, intensity, x, y, z, w, h) => {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h),
+      new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(intensity) }));
+    m.position.set(x, y, z); m.lookAt(0, 0, 0); envScene.add(m);
+  };
+  panel(0xffffff, 5, 4, 6, 6, 7, 4);       // key softbox
+  panel(0x7fd4ea, 3.2, -7, 2, -3, 6, 3);   // cyan rim strip
+  panel(0xff8a3c, 2.6, 0, -7, 3, 8, 3);    // ember floor bounce
+  panel(0xd9a441, 1.8, 7, -2, -4, 5, 3);   // gold side
+  panel(0x22384a, 1.2, 0, 3, -8, 10, 6);   // deep backdrop
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  scene.environment = pmrem.fromScene(envScene, 0.04).texture;
+  pmrem.dispose();
+}
+/* Living particle field: ~850 motes spring home, part around sir's
+   fingertip / pointer, and brighten with the agent's phase. CPU update
+   is a flat typed-array loop — no allocation, no layout, no lag. */
+const MOTES = 850;
+const moteHome = new Float32Array(MOTES * 3), motePos = new Float32Array(MOTES * 3),
+      moteVel = new Float32Array(MOTES * 3);
+{
+  let seed = 13579; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < MOTES; i++) {
+    const a = rnd() * Math.PI * 2, r = 0.6 + Math.pow(rnd(), 0.6) * 3.6;
+    moteHome[i*3] = Math.cos(a) * r;
+    moteHome[i*3+1] = (rnd() - 0.5) * 4.6;
+    moteHome[i*3+2] = -1.6 + rnd() * 2.4;
+  }
+  motePos.set(moteHome);
+}
+const moteGeo = new THREE.BufferGeometry();
+moteGeo.setAttribute('position', new THREE.BufferAttribute(motePos, 3));
+const moteMat = new THREE.PointsMaterial({ color: 0x9fd8e8, size: 0.035,
+  transparent: true, opacity: 0.55, depthWrite: false,
+  blending: THREE.AdditiveBlending });
+const motes = new THREE.Points(moteGeo, moteMat);
+motes.frustumCulled = false; scene.add(motes);
+const pointerWorld = { x: 0, y: 0, active: false };
+function updateMotes(dt, now, energy) {
+  const px = pointerWorld.x, py = pointerWorld.y;
+  const repel = pointerWorld.active ? 2.6 : 0;
+  for (let i = 0; i < MOTES; i++) {
+    const j = i * 3;
+    let vx = moteVel[j], vy = moteVel[j+1], vz = moteVel[j+2];
+    vx += (moteHome[j] - motePos[j]) * dt * 1.6;
+    vy += (moteHome[j+1] - motePos[j+1]) * dt * 1.6
+        + Math.sin(now * 0.001 + i) * dt * 0.05;
+    vz += (moteHome[j+2] - motePos[j+2]) * dt * 1.6;
+    if (repel) {
+      const dx = motePos[j] - px, dy = motePos[j+1] - py;
+      const d2 = dx*dx + dy*dy;
+      if (d2 < 1.44 && d2 > 0.0001) {
+        const f = repel * (1.2 - Math.sqrt(d2)) * dt / Math.sqrt(d2);
+        vx += dx * f; vy += dy * f;
+      }
+    }
+    const damp = Math.pow(0.08, dt);
+    moteVel[j] = vx * damp; moteVel[j+1] = vy * damp; moteVel[j+2] = vz * damp;
+    motePos[j] += moteVel[j] * dt * 3;
+    motePos[j+1] += moteVel[j+1] * dt * 3;
+    motePos[j+2] += moteVel[j+2] * dt * 3;
+  }
+  moteGeo.attributes.position.needsUpdate = true;
+  moteMat.opacity = 0.42 + energy * 0.38;
+  moteMat.size = 0.032 + energy * 0.022;
+}
 /* persistent cinematic stage: nebula glow sprites, starfield, polar
    floor grid, orbital rings — depth behind every hologram */
 const stage = new THREE.Group(); scene.add(stage);
@@ -230,6 +304,21 @@ function stepCards(dt) {
     if (c._dy !== dy) { c._dy = dy; cardEls[i].style.setProperty('--dy', dy + 'px'); }
     const z = c.held ? 9 : '';
     if (c._z !== z) { c._z = z; cardEls[i].style.zIndex = z; }
+    /* 3D tilt toward fingertip/pointer when near; eases back at rest.
+       Quantized writes only — no per-frame style churn. */
+    const home = cardHome(i);
+    const fx = !cursorEl.hidden ? cursor.x : pointerWorld.active
+      ? (pointerWorld.x / 7.2 + .5) * innerWidth : -9999;
+    const fy = !cursorEl.hidden ? cursor.y : pointerWorld.active
+      ? (0.5 - pointerWorld.y / 4.4) * innerHeight : -9999;
+    const ddx = fx - (home.x + c.x), ddy = fy - (home.y + c.y);
+    const near = Math.max(0, 1 - Math.hypot(ddx, ddy) / 340);
+    const tiltY = ((APPS[i].x - 50) * -0.28 + ddx * 0.045 * near).toFixed(1);
+    const tiltX = ((APPS[i].y - 47) * 0.16 - ddy * 0.035 * near).toFixed(1);
+    if (c._ty !== tiltY) { c._ty = tiltY; cardEls[i].style.setProperty('--tilt-y', tiltY + 'deg'); }
+    if (c._tx !== tiltX) { c._tx = tiltX; cardEls[i].style.setProperty('--tilt-x', tiltX + 'deg'); }
+    const lift = (near * 46 + (c.held ? 60 : 0)).toFixed(0);
+    if (c._lift !== lift) { c._lift = lift; cardEls[i].style.setProperty('--lift', lift + 'px'); }
   });
 }
 function focusCard(i) {
@@ -276,7 +365,11 @@ addEventListener('pointermove', e => {
   const ring = $('card-ring');
   ring.style.setProperty('--px', (e.clientX / innerWidth - .5).toFixed(3));
   ring.style.setProperty('--py', (e.clientY / innerHeight - .5).toFixed(3));
+  pointerWorld.x = (e.clientX / innerWidth - .5) * 7.2;
+  pointerWorld.y = (0.5 - e.clientY / innerHeight) * 4.4;
+  pointerWorld.active = true;
 });
+addEventListener('pointerleave', () => { pointerWorld.active = false; });
 
 let weatherOpen = false, modelEnter = 1;
 /* EXPAND MODE (sir's rules): both hands apart expands, together shrinks,
@@ -1743,6 +1836,28 @@ function frame(now) {
   if ($('stat-rot').textContent !== rotTxt) $('stat-rot').textContent = rotTxt;
   const scaleTxt = `${Math.round(view.scale * 100)}%`;
   if ($('stat-scale').textContent !== scaleTxt) $('stat-scale').textContent = scaleTxt;
+
+  /* Living layer: agent phase drives glow energy; fingertip (or
+     pointer) parts the motes, tilts nearby cards, parallaxes camera. */
+  const phaseEnergy = agentPhase === 'speaking' ? 0.75 + Math.sin(now * 0.012) * 0.25
+    : agentPhase === 'listening' ? 0.65 + Math.sin(now * 0.006) * 0.2
+    : agentPhase === 'thinking' ? 0.55 + Math.sin(now * 0.009) * 0.2 : 0.22;
+  if (!cursorEl.hidden) {
+    pointerWorld.x = (cursor.x / innerWidth - .5) * 7.2;
+    pointerWorld.y = (0.5 - cursor.y / innerHeight) * 4.4;
+    pointerWorld.active = true;
+  }
+  updateMotes(dt, now, phaseEnergy);
+  coreLight.intensity = 10 + phaseEnergy * 16;
+  coreLight.color.setHex(agentPhase === 'thinking' ? 0xd9a441 : 0x7fd4ea);
+  if (current?.pulse)
+    for (const p of current.pulse)
+      p.mat.opacity = Math.min(1, p.base * (0.72 + phaseEnergy * 0.55));
+  camera.position.x += ((pointerWorld.active ? pointerWorld.x * 0.055 : 0)
+    - camera.position.x) * Math.min(1, dt * 2.2);
+  camera.position.y += ((0.15 + (pointerWorld.active ? pointerWorld.y * 0.04 : 0))
+    - camera.position.y) * Math.min(1, dt * 2.2);
+  camera.lookAt(0, 0.05, 0);
 
   stepCards(dt);
   cursor.x += (cursor.tx - cursor.x) * Math.min(1, dt * 26);

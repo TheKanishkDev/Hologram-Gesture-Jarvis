@@ -1,51 +1,80 @@
 import * as THREE from 'three';
 
-/* Reddish-golden ember palette (sir, 2026-12-24): molten gold, ember
-   orange, deep red, rose — blended mesh, never plain blue. Names kept
-   for call-site stability; CYAN is now the ember primary. The reactor
-   core keeps a small icy centre as its one cool accent. */
-export const CYAN = 0x6fc3d8, TEAL = 0x9fd8e8, GOLD = 0xe0aa3e,
-             VIOLET = 0x5a7d99, CORAL = 0xc96a4a, BLUE = 0x3d6b8a;
+/* Premium metallic holograms. Solid machined forms first, hologram
+   light second: physical metal, bevelled plates, lathe-turned housings,
+   panel seams and restrained glow. No full-wireframe toy shapes. */
+export const CYAN = 0x7fd4ea, TEAL = 0xbfeaf5, GOLD = 0xd9a441,
+             VIOLET = 0x5a7d99, CORAL = 0xc96a4a, BLUE = 0x2e5f7d;
+const STEEL = 0x8fa3ad, GUN = 0x2b343b, DARK = 0x141a1f,
+      COPPER = 0xb87333, BRASS = 0xc9973f;
 
-/* Shared-material cache: the suit alone had 126 unique materials.
-   Static hologram parts share by (kind,color,opacity); parts whose
-   opacity is animated at runtime (suit ignition) stay unique.
-   depthWrite off: everything here is translucent hologram — writing
-   depth only costs fill and hides wireframe behind fill. */
 const matCache = new Map();
-const sharedMat = (kind, color, opacity) => {
-  opacity = Math.round(opacity * 5) / 5;   // quantize: more sharing, same look
-  const key = `${kind}|${color}|${opacity}`;
-  if (!matCache.has(key)) matCache.set(key, kind === 'wire'
-    ? new THREE.MeshBasicMaterial({ color, wireframe: true, transparent: true,
-        opacity: opacity*0.72, depthWrite: false })
-    /* solid fills are METALLIC standard material: scene lights give real
-       specular depth so armour reads as sculpted metal, not flat blob */
-    : new THREE.MeshStandardMaterial({ color, transparent: true, opacity,
-        depthWrite: false, metalness: 0.85, roughness: 0.32,
-        emissive: color, emissiveIntensity: 0.05, side: THREE.DoubleSide }));
+function metalMat(color, rough = 0.3, metalness = 0.92, emissive = 0.04) {
+  const key = `${color}|${rough}|${metalness}|${emissive}`;
+  if (!matCache.has(key)) matCache.set(key, new THREE.MeshPhysicalMaterial({
+    color, metalness, roughness: rough, clearcoat: 0.55,
+    clearcoatRoughness: 0.28, envMapIntensity: 1.25,
+    emissive: color, emissiveIntensity: emissive }));
   return matCache.get(key);
-};
-const wire = (geo, color, opacity = 0.85, shared = true) => new THREE.Mesh(geo,
-  shared ? sharedMat('wire', color, opacity)
-    : new THREE.MeshBasicMaterial({ color, wireframe: true, transparent: true, opacity, depthWrite: false }));
-const solid = (geo, color, opacity = 0.9, shared = true) => new THREE.Mesh(geo,
-  shared ? sharedMat('solid', color, opacity)
-    : new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false }));
-const points = (positions, color, size = 0.035, opacity = 0.9) => {
+}
+const glowMat = (color, opacity) => new THREE.MeshBasicMaterial({
+  color, transparent: true, opacity, depthWrite: false,
+  blending: THREE.AdditiveBlending });
+
+let glowTex = null;
+function glowSprite(parent, x, y, z, scale, color = CYAN, opacity = 0.35, pulse = null) {
+  if (!glowTex) {
+    const c = document.createElement('canvas'); c.width = c.height = 128;
+    const ctx = c.getContext('2d');
+    const g = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
+    g.addColorStop(0, 'rgba(255,255,255,1)');
+    g.addColorStop(0.25, 'rgba(255,255,255,.45)');
+    g.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, 128, 128);
+    glowTex = new THREE.CanvasTexture(c);
+  }
+  const m = new THREE.SpriteMaterial({ map: glowTex, color, transparent: true,
+    opacity, depthWrite: false, blending: THREE.AdditiveBlending });
+  const s = new THREE.Sprite(m);
+  s.position.set(x, y, z); s.scale.set(scale, scale, 1);
+  parent.add(s);
+  if (pulse) pulse.push({ mat: m, base: opacity });
+  return s;
+}
+function mesh(parent, geo, color, x = 0, y = 0, z = 0, rough = 0.3) {
+  const m = new THREE.Mesh(geo, metalMat(color, rough));
+  m.position.set(x, y, z); parent.add(m); return m;
+}
+function plate(parent, pts, depth, color, x = 0, y = 0, z = 0, rough = 0.3) {
+  const s = new THREE.Shape();
+  pts.forEach(([px, py], i) => i ? s.lineTo(px, py) : s.moveTo(px, py));
+  s.closePath();
+  const geo = new THREE.ExtrudeGeometry(s, { depth, bevelEnabled: true,
+    bevelThickness: Math.min(0.035, depth * 0.35), bevelSize: 0.025,
+    bevelSegments: 2, curveSegments: 8 });
+  geo.translate(0, 0, -depth / 2);
+  return mesh(parent, geo, color, x, y, z, rough);
+}
+function tube(parent, pts, color, r = 0.01, opacity = 0.9) {
+  const curve = new THREE.CatmullRomCurve3(pts.map(p => new THREE.Vector3(...p)));
+  const m = new THREE.Mesh(new THREE.TubeGeometry(curve, 24, r, 6),
+    opacity >= 1 ? metalMat(color, 0.35) : glowMat(color, opacity));
+  parent.add(m); return m;
+}
+function torus(parent, r, tubeR, color, x = 0, y = 0, z = 0, rough = 0.25) {
+  return mesh(parent, new THREE.TorusGeometry(r, tubeR, 12, 96), color, x, y, z, rough);
+}
+function points(parent, positions, color, size = 0.03, opacity = 0.7) {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  return new THREE.Points(g, new THREE.PointsMaterial({
-    color, size, transparent: true, opacity, depthWrite: false }));
-};
-const ring = (r, color, tube = 0.012, opacity = 0.9, shared = true) =>
-  wire(new THREE.TorusGeometry(r, tube, 6, 64), color, opacity, shared);
+  const p = new THREE.Points(g, new THREE.PointsMaterial({ color, size,
+    transparent: true, opacity, depthWrite: false,
+    blending: THREE.AdditiveBlending }));
+  parent.add(p); return p;
+}
+const seeded = seed => () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 
-
-/* Merge static meshes under a root by shared material into one mesh
-   per material (baked transforms). The suit went 126 draw calls ->
-   ~20: same pixels, far less driver/CPU overhead per frame. Meshes in
-   `keep` (spinning rings etc.) and Points/Lines are left alone. */
+/* Merge static meshes by material: detailed geometry, few draw calls. */
 function mergeStatic(root, keep = new Set()) {
   root.updateMatrixWorld(true);
   const inv = new THREE.Matrix4().copy(root.matrixWorld).invert();
@@ -53,8 +82,7 @@ function mergeStatic(root, keep = new Set()) {
   root.traverse(o => {
     if (!o.isMesh || keep.has(o)) return;
     const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry;
-    const pos = g.attributes.position.array;
-    const nor = g.attributes.normal?.array;
+    const pos = g.attributes.position.array, nor = g.attributes.normal?.array;
     const m = new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld);
     const nm = new THREE.Matrix3().getNormalMatrix(m);
     const v = new THREE.Vector3(), out = new Float32Array(pos.length);
@@ -64,423 +92,519 @@ function mergeStatic(root, keep = new Set()) {
       if (nout) { v.fromArray(nor, i).applyMatrix3(nm).normalize(); v.toArray(nout, i); }
     }
     if (!byMat.has(o.material)) byMat.set(o.material, []);
-    byMat.get(o.material).push({ out, nout });
-    remove.push(o);
+    byMat.get(o.material).push({ out, nout }); remove.push(o);
   });
   remove.forEach(o => o.parent?.remove(o));
   for (const [mat, chunks] of byMat) {
     const total = chunks.reduce((n, c) => n + c.out.length, 0);
-    const arr = new Float32Array(total); let off = 0;
-    const narr = chunks[0].nout ? new Float32Array(total) : null;
-    for (const c of chunks) { arr.set(c.out, off); if (narr && c.nout) narr.set(c.nout, off); off += c.out.length; }
+    const arr = new Float32Array(total), narr = new Float32Array(total);
+    let off = 0;
+    for (const c of chunks) {
+      arr.set(c.out, off); if (c.nout) narr.set(c.nout, off); off += c.out.length;
+    }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(arr, 3));
-    if (narr) g.setAttribute('normal', new THREE.BufferAttribute(narr, 3));
-    else g.computeVertexNormals();
-    const mesh = new THREE.Mesh(g, mat);
-    mesh.frustumCulled = false;
-    root.add(mesh);
+    g.setAttribute('normal', new THREE.BufferAttribute(narr, 3));
+    const m = new THREE.Mesh(g, mat); m.frustumCulled = false; root.add(m);
   }
   return root;
 }
 
+/* ---------- ARC REACTOR: machined housing, copper coils, live core --- */
 function arcReactor() {
-  const g = new THREE.Group(), spin = [];
-  const core = solid(new THREE.SphereGeometry(0.30, 24, 18), 0x9fd8e8, 0.4);
-  const coreGlow = new THREE.Mesh(new THREE.SphereGeometry(0.52, 20, 14),
-    new THREE.MeshBasicMaterial({ color: CYAN, transparent: true, opacity: 0.10,
-      depthWrite: false, blending: THREE.AdditiveBlending }));
-  g.add(core, coreGlow); spin.push({ o: coreGlow, axis: 'y', speed: 0.4 });
-  [[1.05, CYAN, 'x', 0.55], [1.3, TEAL, 'y', -0.4], [1.55, GOLD, 'z', 0.3],
-   [1.8, VIOLET, 'x', -0.22]].forEach(([r, c, axis, speed], i) => {
-    const holder = new THREE.Group();
-    const t = ring(r, c, 0.014);
-    t.rotation.x = Math.PI / 2 + i * 0.42;
-    holder.add(t);
-    for (let k = 0; k < 10; k++) {           // copper-coil blocks on the ring
-      const a = (k / 10) * Math.PI * 2;
-      const block = wire(new THREE.BoxGeometry(0.13, 0.09, 0.09), i % 2 ? GOLD : CYAN, 0.8);
-      block.position.set(Math.cos(a) * r, Math.sin(a) * r, 0);
-      block.rotation.z = a;
-      t.add(block);
+  const g = new THREE.Group(), spin = [], pulse = [];
+  // lathe-turned outer housing (front profile)
+  const profile = [[0.62,-0.16],[1.02,-0.16],[1.16,-0.06],[1.20,0.08],
+    [1.12,0.20],[0.96,0.24],[0.72,0.20],[0.64,0.08]].map(p => new THREE.Vector2(...p));
+  const housing = mesh(g, new THREE.LatheGeometry(profile, 72), 0x5d6d78, 0, 0, 0, 0.3);
+  housing.rotation.x = Math.PI / 2;
+  torus(g, 1.18, 0.035, BRASS, 0, 0, 0.10, 0.22);
+  torus(g, 0.66, 0.028, GUN, 0, 0, 0.16, 0.35);
+  // ten copper coil blocks seated in the housing, with steel caps + bolts
+  for (let k = 0; k < 10; k++) {
+    const a = k / 10 * Math.PI * 2, holder = new THREE.Group();
+    holder.rotation.z = a; g.add(holder);
+    plate(holder, [[-0.13,0.70],[0.13,0.70],[0.17,1.02],[-0.17,1.02]], 0.16, COPPER, 0, 0, 0.20, 0.38);
+    for (let w = 0; w < 3; w++)
+      tube(holder, [[-0.145,0.78+w*0.09,0.30],[0,0.80+w*0.09,0.33],[0.145,0.78+w*0.09,0.30]], BRASS, 0.012, 1);
+    mesh(holder, new THREE.CylinderGeometry(0.035,0.035,0.05,12), DARK, 0, 1.08, 0.30, 0.4)
+      .rotation.x = Math.PI / 2;
+  }
+  // rotating inner ring with teeth
+  const inner = new THREE.Group(); g.add(inner);
+  torus(inner, 0.52, 0.045, BRASS, 0, 0, 0.10, 0.22);
+  for (let k = 0; k < 24; k++) {
+    const a = k / 24 * Math.PI * 2;
+    const tooth = mesh(inner, new THREE.BoxGeometry(0.045,0.10,0.07),
+      k % 2 ? STEEL : COPPER, Math.cos(a)*0.52, Math.sin(a)*0.52, 0.10, 0.3);
+    tooth.rotation.z = a + Math.PI / 2;
+  }
+  spin.push({ o: inner, axis: 'z', speed: 0.55 });
+  // core: bright disc, triangular lattice, glow
+  const coreMat = glowMat(0xe8fbff, 0.98);
+  const core = new THREE.Mesh(new THREE.CylinderGeometry(0.40,0.40,0.06,48), coreMat);
+  core.rotation.x = Math.PI / 2; core.position.z = 0.10; g.add(core);
+  pulse.push({ mat: coreMat, base: 0.98 });
+  for (let k = 0; k < 3; k++) {
+    const a = k / 3 * Math.PI * 2 - Math.PI / 2;
+    tube(g, [[0,0,0.16],[Math.cos(a)*0.36,Math.sin(a)*0.36,0.16]], CYAN, 0.016, 0.95);
+  }
+  torus(g, 0.24, 0.014, CYAN, 0, 0, 0.16, 0.2);
+  glowSprite(g, 0, 0, 0.28, 1.9, CYAN, 0.42, pulse);
+  glowSprite(g, 0, 0, 0.05, 3.4, 0x3d8fb8, 0.16, pulse);
+  // gimbal rings with joint housings
+  [[1.48, STEEL, 'x', 0.35, 0.5], [1.68, BRASS, 'y', -0.26, 1.1]].forEach(([r,c,axis,speed,tilt]) => {
+    const holder = new THREE.Group(), ringM = torus(holder, r, 0.022, c, 0, 0, 0, 0.22);
+    ringM.rotation.x = tilt;
+    for (let k = 0; k < 4; k++) {
+      const a = k / 4 * Math.PI * 2;
+      const j = mesh(holder, new THREE.SphereGeometry(0.07,16,12), GUN,
+        Math.cos(a)*r, Math.sin(a)*r, 0, 0.3);
+      j.rotation.x = tilt;
     }
-    mergeStatic(holder);
     g.add(holder); spin.push({ o: holder, axis, speed });
   });
-  const dust = [];
-  for (let i = 0; i < 420; i++) {
-    const r = 2.0 + Math.random() * 0.9, th = Math.random() * Math.PI * 2,
-          ph = Math.acos(2 * Math.random() - 1);
-    dust.push(r * Math.sin(ph) * Math.cos(th), r * Math.cos(ph), r * Math.sin(ph) * Math.sin(th));
+  const rnd = seeded(12345), dust = [];
+  for (let i = 0; i < 520; i++) {
+    const a = rnd()*Math.PI*2, r = 1.35 + rnd()*0.85;
+    dust.push(Math.cos(a)*r, Math.sin(a)*r, (rnd()-0.5)*0.9);
   }
-  const p = points(dust, TEAL, 0.03, 0.55); g.add(p);
-  spin.push({ o: p, axis: 'y', speed: 0.06 });
-  return { group: g, spin, explode: null };
+  const p = points(g, dust, TEAL, 0.026, 0.55);
+  spin.push({ o: p, axis: 'z', speed: 0.07 });
+  mergeStatic(g, new Set(spin.map(s => s.o)));
+  return { group: g, spin, explode: null, pulse };
 }
 
+/* ---------- EARTH GLOBE: solid planet, atmosphere, city lights ------ */
 function earthGlobe() {
-  const g = new THREE.Group(), spin = [], R = 1.55;
-  const sphere = wire(new THREE.SphereGeometry(R, 28, 20), BLUE, 0.32);
-  g.add(sphere); spin.push({ o: sphere, axis: 'y', speed: 0.12 });
-  const land = [];
-  for (let i = 0; i < 1100; i++) {
-    const th = Math.random() * Math.PI * 2, ph = Math.acos(2 * Math.random() - 1);
-    // crude continent clustering so it reads as a planet, not a ball of noise
-    const n = Math.sin(th * 3 + ph * 2) * Math.cos(ph * 4 - th);
-    if (n < 0.05) continue;
-    land.push(R * Math.sin(ph) * Math.cos(th), R * Math.cos(ph), R * Math.sin(ph) * Math.sin(th));
+  const g = new THREE.Group(), spin = [], pulse = [], R = 1.55;
+  const planet = new THREE.Group(); g.add(planet);
+  mesh(planet, new THREE.SphereGeometry(R, 64, 44), 0x10344d, 0, 0, 0, 0.42);
+  // continent masses: clustered raised points + gold city lights
+  const rnd = seeded(777), land = [], cities = [];
+  const blobs = Array.from({length: 14}, () => [rnd()*Math.PI*2, Math.acos(2*rnd()-1), 0.35+rnd()*0.5]);
+  for (let i = 0; i < 5200; i++) {
+    const th = rnd()*Math.PI*2, ph = Math.acos(2*rnd()-1);
+    let inside = false;
+    for (const [bt,bp,br] of blobs) {
+      const d = Math.acos(Math.min(1, Math.sin(ph)*Math.sin(bp)*Math.cos(th-bt)+Math.cos(ph)*Math.cos(bp)));
+      if (d < br) { inside = true; break; }
+    }
+    if (!inside) continue;
+    const x = R*Math.sin(ph)*Math.cos(th), y = R*Math.cos(ph), z = R*Math.sin(ph)*Math.sin(th);
+    land.push(x*1.004, y*1.004, z*1.004);
+    if (rnd() < 0.05) cities.push(x*1.012, y*1.012, z*1.012);
   }
-  const lp = points(land, TEAL, 0.045, 0.95); g.add(lp);
-  spin.push({ o: lp, axis: 'y', speed: 0.12 });
-  const arcs = new THREE.Group();
-  for (let i = 0; i < 7; i++) {
-    const a = new THREE.Vector3().randomDirection().multiplyScalar(R);
-    const b = new THREE.Vector3().randomDirection().multiplyScalar(R);
+  points(planet, land, 0x5fc8a0, 0.028, 0.7);
+  points(planet, cities, GOLD, 0.034, 0.8);
+  // graticule: thin lat/long lines only
+  for (let i = 1; i < 6; i++) {
+    const y = R*Math.cos(i/6*Math.PI), r = R*Math.sin(i/6*Math.PI);
+    const lat = torus(planet, r, 0.004, CYAN, 0, y, 0, 0.4);
+    lat.rotation.x = Math.PI/2; lat.material = glowMat(CYAN, 0.20);
+  }
+  for (let i = 0; i < 8; i++) {
+    const lon = torus(planet, R*1.002, 0.004, CYAN, 0, 0, 0, 0.4);
+    lon.rotation.y = i/8*Math.PI; lon.material = glowMat(CYAN, 0.16);
+  }
+  // atmosphere fresnel shell
+  const atmo = new THREE.Mesh(new THREE.SphereGeometry(R*1.14, 48, 32),
+    new THREE.ShaderMaterial({
+      vertexShader: 'varying vec3 vN; void main(){ vN = normalize(normalMatrix * normal); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+      fragmentShader: 'varying vec3 vN; void main(){ float f = pow(1.0 - abs(vN.z), 2.6); gl_FragColor = vec4(vec3(0.35,0.75,0.95), f * 0.85); }',
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.BackSide }));
+  g.add(atmo);
+  glowSprite(g, 0, 0, -0.4, 4.6, 0x2e7fb8, 0.20, pulse);
+  spin.push({ o: planet, axis: 'y', speed: 0.10 });
+  // data arcs with travelling pulses
+  for (let i = 0; i < 8; i++) {
+    const a = new THREE.Vector3().randomDirection().multiplyScalar(R*1.01);
+    const b = new THREE.Vector3().randomDirection().multiplyScalar(R*1.01);
     const mid = a.clone().add(b).multiplyScalar(0.5).normalize()
-      .multiplyScalar(R * (1.25 + Math.random() * 0.35));
+      .multiplyScalar(R*(1.28+rnd()*0.3));
     const curve = new THREE.QuadraticBezierCurve3(a, mid, b);
-    const line = new THREE.Line(
-      new THREE.BufferGeometry().setFromPoints(curve.getPoints(48)),
-      new THREE.LineBasicMaterial({ color: i % 2 ? GOLD : CORAL, transparent: true, opacity: 0.85 }));
-    const pulse = solid(new THREE.SphereGeometry(0.045, 10, 10), GOLD);
-    arcs.add(line, pulse);
-    spin.push({ o: pulse, curve, speed: 0.12 + Math.random() * 0.15, offset: Math.random() });
+    const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(curve.getPoints(56)),
+      new THREE.LineBasicMaterial({ color: i%2?GOLD:CYAN, transparent: true, opacity: 0.75 }));
+    g.add(line);
+    const pulseM = mesh(g, new THREE.SphereGeometry(0.04,12,10), GOLD, 0,0,0, 0.2);
+    glowSprite(pulseM, 0, 0, 0, 0.34, GOLD, 0.5, pulse);
+    spin.push({ o: pulseM, curve, speed: 0.10+rnd()*0.12, offset: rnd() });
   }
-  g.add(arcs);
-  [[1.95, CYAN, 0.5], [2.15, VIOLET, -0.35]].forEach(([r, c, speed]) => {
-    const holder = new THREE.Group(), t = ring(r, c, 0.01, 0.7);
-    t.rotation.x = Math.PI / 2.6; holder.add(t); g.add(holder);
-    spin.push({ o: holder, axis: 'y', speed });
+  // orbital ring + detailed satellite
+  const orbit = new THREE.Group(); orbit.rotation.x = 1.15; orbit.rotation.z = 0.35; g.add(orbit);
+  const oring = torus(orbit, 2.05, 0.012, STEEL, 0, 0, 0, 0.25);
+  oring.material = glowMat(CYAN, 0.45);
+  const sat = new THREE.Group(); sat.position.set(2.05, 0, 0); orbit.add(sat);
+  mesh(sat, new THREE.CylinderGeometry(0.07,0.07,0.22,16), BRASS, 0,0,0, 0.25).rotation.z = Math.PI/2;
+  [-1,1].forEach(s => {
+    const panel = plate(sat, [[-0.20,-0.09],[0.20,-0.09],[0.20,0.09],[-0.20,0.09]], 0.015, 0x1c4d7a, 0, s*0.24, 0, 0.35);
+    panel.rotation.x = Math.PI/2;
   });
-  return { group: g, spin, explode: null };
+  glowSprite(sat, 0, 0, 0.1, 0.4, CYAN, 0.5, pulse);
+  spin.push({ o: orbit, axis: 'z', speed: 0.22 });
+  return { group: g, spin, explode: null, pulse };
 }
 
-/* Premium Iron Suit — sculpted Mark VII hologram: gold faceplate with
-   angular glowing eyes, red helmet shell, layered pauldrons, chest
-   reactor with rings, pec/abs plating, gold panel lines, repulsor
-   palms, particle dust. Blended red/gold/ember hologram mesh. */
+/* ---------- IRON SUIT: sculpted armour plates, gunmetal joints ------- */
 function ironSuit() {
-  const g = new THREE.Group(), spin = [], parts = [];
-  const RED = 0xa8161f, DEEP = 0x5f0d16, BRIGHT = 0xd42a20;
+  const g = new THREE.Group(), spin = [], parts = [], pulse = [];
+  const RED = 0x9e1420, DEEP = 0x5c0a12, BRIGHT = 0xc22418;
   const part = dir => {
     const grp = new THREE.Group();
     grp.userData.home = grp.position.clone();
     grp.userData.dir = new THREE.Vector3(...dir);
     g.add(grp); parts.push(grp); return grp;
   };
-  // hologram armor: translucent fill + wireframe skin = blended mesh
-  const armor = (parent, geo, color, x=0, y=0, z=0, fill=0.42, wireOp=0.34) => {
-    const m = new THREE.Group();
-    m.add(solid(geo, color, fill), wire(geo, color, wireOp));
-    m.position.set(x, y, z); parent.add(m); return m;
-  };
-  const line = (parent, pts, color, r=0.008, op=0.9) => {
-    const curve = new THREE.CatmullRomCurve3(pts.map(p=>new THREE.Vector3(...p)));
-    const m = new THREE.Mesh(new THREE.TubeGeometry(curve, 20, r, 5),
-      new THREE.MeshBasicMaterial({color, transparent:true, opacity:op}));
-    parent.add(m); return m;
-  };
-  /* Suit-Up ignition: eye / reactor materials stay UNIQUE (not shared)
-     so main.js can dim them before ignition and flare them after.
-     mergeStatic keeps the material reference on the merged mesh. */
   const ignite = { eyes: [], reactor: [] };
-  const uniqueMat = (color, opacity) => new THREE.MeshBasicMaterial({
-    color, transparent: true, opacity, depthWrite: false });
-  const glowDisc = (parent, x, y, z, r, color=0xd8f7ff, collect=null) => {
-    const d = collect
-      ? new THREE.Mesh(new THREE.CylinderGeometry(r, r, 0.03, 24),
-          uniqueMat(color, 0.98))
-      : solid(new THREE.CylinderGeometry(r, r, 0.03, 24), color, 0.98);
-    if (collect) collect.push({ mat: d.material, base: 0.98 });
-    d.rotation.x = Math.PI/2; d.position.set(x,y,z); parent.add(d);
-    const halo = collect
-      ? new THREE.Mesh(new THREE.SphereGeometry(r*1.7, 14, 10),
-          uniqueMat(CYAN, 0.13))
-      : solid(new THREE.SphereGeometry(r*1.7, 14, 10), CYAN, 0.13);
-    if (collect) collect.push({ mat: halo.material, base: 0.13 });
-    halo.position.set(x,y,z); parent.add(halo); return d;
-  };
+  const uniqueGlow = (color, opacity) => glowMat(color, opacity);
 
-  /* HELMET — red shell + sculpted gold faceplate */
+  /* HELMET */
   const helmet = part([0, 1.1, 0]);
-  const shell = armor(helmet, new THREE.SphereGeometry(0.37, 26, 19), RED, 0, 1.64, -0.05, 0.16, 0.5);
-  shell.scale.set(1.04, 1.14, 1.04);
+  const shell = mesh(helmet, new THREE.SphereGeometry(0.37, 40, 28), RED, 0, 1.64, -0.06, 0.26);
+  shell.scale.set(1.02, 1.16, 1.06);
   const fp = new THREE.Shape();
-  fp.moveTo(-0.255, 0.30);
-  fp.bezierCurveTo(-0.30, 0.16, -0.285, 0.02, -0.24, -0.10);
-  fp.bezierCurveTo(-0.20, -0.22, -0.15, -0.33, -0.085, -0.385);
-  fp.lineTo(0.085, -0.385);
-  fp.bezierCurveTo(0.15, -0.33, 0.20, -0.22, 0.24, -0.10);
-  fp.bezierCurveTo(0.285, 0.02, 0.30, 0.16, 0.255, 0.30);
-  fp.bezierCurveTo(0.14, 0.375, -0.14, 0.375, -0.255, 0.30);
-  const face = armor(helmet, new THREE.ExtrudeGeometry(fp,
-    {depth:0.15, bevelEnabled:true, bevelThickness:0.045, bevelSize:0.035, bevelSegments:2, curveSegments:14}),
-    GOLD, 0, 1.63, 0.16, 0.72, 0.26);
-  // brow ridge + cheek seams + jaw line (panel lines)
-  line(helmet, [[-0.26,1.86,0.36],[-0.12,1.905,0.41],[0.12,1.905,0.41],[0.26,1.86,0.36]], DEEP, 0.011);
-  [-1,1].forEach(s=>{
-    line(helmet, [[s*0.25,1.78,0.35],[s*0.235,1.58,0.40],[s*0.17,1.38,0.38],[s*0.10,1.27,0.34]], DEEP, 0.008);
-    // angular glowing eye slit + halo (unique mats: suit-up ignition)
-    const eye = new THREE.Mesh(new THREE.BoxGeometry(0.19,0.042,0.02),
-      uniqueMat(0xeafcff, 1));
+  fp.moveTo(-0.255,0.30);
+  fp.bezierCurveTo(-0.30,0.16,-0.285,0.02,-0.24,-0.10);
+  fp.bezierCurveTo(-0.20,-0.22,-0.15,-0.33,-0.085,-0.385);
+  fp.lineTo(0.085,-0.385);
+  fp.bezierCurveTo(0.15,-0.33,0.20,-0.22,0.24,-0.10);
+  fp.bezierCurveTo(0.285,0.02,0.30,0.16,0.255,0.30);
+  fp.bezierCurveTo(0.14,0.375,-0.14,0.375,-0.255,0.30);
+  const faceGeo = new THREE.ExtrudeGeometry(fp, { depth: 0.16, bevelEnabled: true,
+    bevelThickness: 0.05, bevelSize: 0.04, bevelSegments: 3, curveSegments: 20 });
+  mesh(helmet, faceGeo, GOLD, 0, 1.63, 0.15, 0.24);
+  // brow, cheek and jaw seams; crown plate; ear pods; mouth grille
+  tube(helmet, [[-0.26,1.87,0.38],[-0.12,1.92,0.43],[0.12,1.92,0.43],[0.26,1.87,0.38]], DEEP, 0.012, 1);
+  [-1,1].forEach(s => {
+    tube(helmet, [[s*0.25,1.79,0.37],[s*0.235,1.58,0.42],[s*0.17,1.38,0.40],[s*0.10,1.27,0.36]], DEEP, 0.009, 1);
+    plate(helmet, [[0,-0.16],[s*0.10,-0.05],[s*0.09,0.14],[0,0.18]], 0.05, BRIGHT, s*0.20, 1.50, 0.34, 0.28);
+    const eye = new THREE.Mesh(new THREE.BoxGeometry(0.20,0.055,0.03), uniqueGlow(0xeafcff, 1));
     ignite.eyes.push({ mat: eye.material, base: 1 });
-    eye.position.set(s*0.138, 1.725, 0.43); eye.rotation.z = -s*0.22; helmet.add(eye);
-    const eyeGlow = new THREE.Mesh(new THREE.SphereGeometry(0.085,14,10),
-      uniqueMat(CYAN, 0.20));
-    ignite.eyes.push({ mat: eyeGlow.material, base: 0.20 });
-    eyeGlow.scale.set(1.5,0.5,0.4); eyeGlow.position.copy(eye.position);
-    eyeGlow.rotation.z = -s*0.16; helmet.add(eyeGlow);
-    // ear pod
-    const ear = armor(helmet, new THREE.CylinderGeometry(0.085,0.085,0.07,16), GOLD, s*0.345, 1.62, 0.0, 0.3, 0.7);
+    eye.position.set(s*0.138, 1.725, 0.48); eye.rotation.z = -s*0.22; helmet.add(eye);
+    glowSprite(helmet, s*0.138, 1.725, 0.48, 0.34, CYAN, 0.35, pulse);
+    const ear = mesh(helmet, new THREE.CylinderGeometry(0.09,0.09,0.08,24), GOLD, s*0.35, 1.62, 0, 0.25);
     ear.rotation.z = Math.PI/2;
+    mesh(helmet, new THREE.CylinderGeometry(0.045,0.045,0.10,16), GUN, s*0.36, 1.62, 0, 0.35)
+      .rotation.z = Math.PI/2;
   });
-  const crown = armor(helmet, new THREE.SphereGeometry(0.375,26,12,0,Math.PI*2,0,1.05), RED, 0,1.66,-0.03,0.34,0.5);
-  crown.scale.set(1.02,1.12,1.05);
-  // mouth grille slits
-  [-0.028,0,0.028].forEach(dy=>{
-    const slit = solid(new THREE.BoxGeometry(0.17,0.012,0.015), DEEP, 0.95);
-    slit.position.set(0, 1.345+dy, 0.395); helmet.add(slit);
-  });
-  line(helmet, [[-0.09,1.255,0.36],[0,1.235,0.39],[0.09,1.255,0.36]], GOLD, 0.008);
+  const crown = mesh(helmet, new THREE.SphereGeometry(0.38,40,18,0,Math.PI*2,0,1.02), BRIGHT, 0,1.67,-0.04, 0.24);
+  crown.scale.set(1.02,1.12,1.06);
+  tube(helmet, [[0,2.06,0.18],[0,2.10,-0.08],[0,1.98,-0.34]], GOLD, 0.011, 1);
+  [-0.03,0,0.03].forEach(dy =>
+    mesh(helmet, new THREE.BoxGeometry(0.17,0.014,0.02), DARK, 0, 1.345+dy, 0.42, 0.5));
 
-  /* NECK rings */
+  /* NECK */
   const neck = part([0,0.5,0]);
-  [1.24,1.17,1.10].forEach((y,i)=>{
-    const r = ring(0.175-i*0.012, i%2?GOLD:RED, 0.016, 0.85);
-    r.rotation.x = Math.PI/2; r.position.y = y; neck.add(r);
+  [1.23,1.16,1.09].forEach((y,i) => {
+    const r = torus(neck, 0.175-i*0.014, 0.028, i%2?GOLD:GUN, 0, y, 0, 0.3);
+    r.rotation.x = Math.PI/2;
   });
 
-  /* TORSO — tapered chest, pec plates, abs, reactor */
+  /* TORSO: extruded chest plate over tapered core, segmented abs */
   const torso = part([0,0,-0.7]);
-  const chest = armor(torso, new THREE.CylinderGeometry(0.54,0.35,1.08,22,3), RED, 0,0.58,0, 0.26,0.40);
-  chest.scale.set(1.42,1,0.68);
-  [-1,1].forEach(s=>{
-    const pec = armor(torso, new THREE.SphereGeometry(0.34,20,14), s<0?RED:DEEP, s*0.285,0.88,0.20,0.22,0.55);
-    pec.scale.set(1.08,0.72,0.42); pec.rotation.z = -s*0.10;
-    line(torso, [[s*0.06,1.06,0.36],[s*0.34,1.02,0.34],[s*0.56,0.86,0.22],[s*0.60,0.62,0.10]], GOLD, 0.010);
-    line(torso, [[s*0.58,0.55,0.14],[s*0.46,0.30,0.24],[s*0.30,0.08,0.26]], CYAN, 0.007, 0.75);
+  const core = mesh(torso, new THREE.CylinderGeometry(0.50,0.32,1.10,32,2), DEEP, 0,0.58,-0.04, 0.34);
+  core.scale.set(1.38,1,0.66);
+  plate(torso, [[-0.66,1.12],[-0.30,1.22],[0.30,1.22],[0.66,1.12],[0.60,0.72],
+    [0.34,0.52],[-0.34,0.52],[-0.60,0.72]], 0.20, RED, 0, 0, 0.16, 0.25);
+  [-1,1].forEach(s => {
+    plate(torso, [[0,0.18],[s*0.34,0.10],[s*0.38,-0.14],[s*0.10,-0.24],[0,-0.16]],
+      0.10, BRIGHT, s*0.28, 0.88, 0.30, 0.26);
+    tube(torso, [[s*0.05,1.10,0.38],[s*0.38,1.04,0.36],[s*0.60,0.84,0.26]], GOLD, 0.011, 1);
+    plate(torso, [[-0.11,0.24],[0.11,0.24],[0.08,-0.24],[-0.08,-0.24]], 0.09,
+      GOLD, s*0.38, 0.20, 0.22, 0.28).rotation.z = -s*0.12;
+    glowSprite(torso, s*0.52, 1.04, 0.38, 0.22, CYAN, 0.4, pulse);
   });
-  for (let i=0;i<3;i++){ // abs segments
-    const ab = armor(torso, new THREE.SphereGeometry(0.30,18,12), i%2?DEEP:RED, 0,0.34-i*0.21,0.13,0.30,0.45);
-    ab.scale.set(1.18,0.34,0.42);
-  }
-  line(torso, [[0,0.62,0.38],[0,0.30,0.34],[0,-0.05,0.28]], GOLD, 0.008);
+  for (let i = 0; i < 3; i++)
+    plate(torso, [[-0.30,0.085],[0.30,0.085],[0.26,-0.085],[-0.26,-0.085]], 0.10,
+      i%2?DEEP:RED, 0, 0.36-i*0.20, 0.20, 0.28);
+  tube(torso, [[0,0.50,0.32],[0,0.18,0.30],[0,-0.10,0.24]], GOLD, 0.009, 1);
+
+  /* REACTOR (own part for suit-up docking) */
   const reactor = part([0,0.15,2.0]);
-  glowDisc(reactor, 0, 0.84, 0.40, 0.145, 0xd8f7ff, ignite.reactor);
-  [0.185,0.225].forEach((r,i)=>{
-    const rr = ring(r, i?CYAN:GOLD, 0.013, 0.95); rr.position.set(0,0.84,0.40); reactor.add(rr);
-    spin.push({o:rr, axis:'z', speed:i?-0.9:0.7});
-  });
-  for (let k=0;k<10;k++){ const a=k/10*Math.PI*2;
-    const coil = wire(new THREE.BoxGeometry(0.045,0.045,0.04), GOLD, 0.9);
-    coil.position.set(Math.cos(a)*0.205, 0.84+Math.sin(a)*0.205, 0.40);
-    coil.rotation.z=a; reactor.add(coil);
+  torus(reactor, 0.20, 0.035, BRASS, 0, 0.86, 0.34, 0.22);
+  torus(reactor, 0.155, 0.018, STEEL, 0, 0.86, 0.37, 0.25);
+  const rCore = new THREE.Mesh(new THREE.CylinderGeometry(0.135,0.135,0.05,36),
+    uniqueGlow(0xe8fbff, 0.98));
+  rCore.rotation.x = Math.PI/2; rCore.position.set(0,0.86,0.36); reactor.add(rCore);
+  ignite.reactor.push({ mat: rCore.material, base: 0.98 });
+  for (let k = 0; k < 10; k++) {
+    const a = k/10*Math.PI*2;
+    mesh(reactor, new THREE.BoxGeometry(0.04,0.04,0.05), COPPER,
+      Math.cos(a)*0.178, 0.86+Math.sin(a)*0.178, 0.36, 0.35).rotation.z = a;
   }
+  glowSprite(reactor, 0, 0.86, 0.46, 0.85, CYAN, 0.45, pulse);
 
   /* PELVIS */
   const pelvis = part([0,-0.4,-0.7]);
-  const pel = armor(pelvis, new THREE.CylinderGeometry(0.42,0.34,0.42,20), GOLD, 0,-0.18,0,0.18,0.5);
-  pel.scale.set(1.22,1,0.66);
-  line(pelvis, [[-0.48,-0.05,0.16],[0,-0.14,0.30],[0.48,-0.05,0.16]], RED, 0.011);
+  const pel = mesh(pelvis, new THREE.CylinderGeometry(0.42,0.33,0.42,28), GOLD, 0,-0.18,0, 0.28);
+  pel.scale.set(1.22,1,0.68);
+  plate(pelvis, [[-0.42,0.06],[0.42,0.06],[0.30,-0.24],[0,-0.34],[-0.30,-0.24]],
+    0.12, RED, 0, -0.10, 0.20, 0.27);
 
-  /* ARMS + LEGS */
-  [-1,1].forEach(s=>{
+  /* ARMS + LEGS: layered shells, tapered limbs, gauntlets, fingers */
+  [-1,1].forEach(s => {
     const arm = part([s*1.5,0.35,0]);
-    const pauldron = armor(arm, new THREE.SphereGeometry(0.38,22,16), RED, s*0.86,1.08,0,0.42,0.34);
-    pauldron.scale.set(1.18,0.72,1.02);
-    const pauldron2 = armor(arm, new THREE.SphereGeometry(0.27,20,14), GOLD, s*0.86,0.88,0.02,0.22,0.6);
-    pauldron2.scale.set(1.08,0.58,0.95);
-    const upper = armor(arm, new THREE.CylinderGeometry(0.20,0.145,0.84,16), DEEP, s*1.00,0.42,0,0.42,0.34);
+    const pauldron = mesh(arm, new THREE.SphereGeometry(0.40,36,22,0,Math.PI*2,0,1.9),
+      RED, s*0.86,1.10,0, 0.24);
+    pauldron.scale.set(1.02,0.72,0.98); pauldron.rotation.z = -s*0.35;
+    const pauldron2 = mesh(arm, new THREE.SphereGeometry(0.30,32,18,0,Math.PI*2,0,1.9),
+      GOLD, s*0.90,0.90,0.02, 0.26);
+    pauldron2.scale.set(1.1,0.7,1.0); pauldron2.rotation.z = -s*0.3;
+    const upper = mesh(arm, new THREE.CylinderGeometry(0.20,0.14,0.86,28), DEEP, s*1.00,0.42,0, 0.3);
     upper.rotation.z = s*0.17;
-    const elbow = armor(arm, new THREE.SphereGeometry(0.15,14,10), GOLD, s*1.07,-0.02,0.02,0.46,0.42);
-    const fore = armor(arm, new THREE.CylinderGeometry(0.15,0.215,0.82,16), RED, s*1.14,-0.46,0.05,0.44,0.36);
+    plate(arm, [[-0.13,0.34],[0.13,0.34],[0.10,-0.34],[-0.10,-0.34]], 0.08,
+      RED, s*1.00,0.46,0.15, 0.27).rotation.z = s*0.17;
+    mesh(arm, new THREE.SphereGeometry(0.155,24,18), GOLD, s*1.08,-0.03,0.02, 0.26);
+    const fore = mesh(arm, new THREE.CylinderGeometry(0.145,0.22,0.84,28), RED, s*1.15,-0.47,0.05, 0.25);
     fore.rotation.z = s*0.12;
-    [0.68,0.30,-0.22,-0.62].forEach((y,i)=>{
-      const band = ring(i<2?0.175:0.195, i%2?RED:GOLD, 0.009, 0.65);
-      band.rotation.x=Math.PI/2; band.position.set(s*(0.90+ (0.68-y)*0.09), y, 0.02); arm.add(band);
-    });
-    const hand = armor(arm, new THREE.SphereGeometry(0.165,14,10), GOLD, s*1.20,-0.98,0.08,0.46,0.4);
-    hand.scale.set(0.9,1.12,0.9);
-    glowDisc(arm, s*1.20,-0.98,0.24, 0.08);   // repulsor palm
+    plate(arm, [[-0.12,0.32],[0.12,0.32],[0.16,-0.30],[-0.16,-0.30]], 0.08,
+      BRIGHT, s*1.15,-0.44,0.20, 0.26).rotation.z = s*0.12;
+    tube(arm, [[s*1.02,-0.18,0.24],[s*1.14,-0.48,0.28],[s*1.20,-0.76,0.24]], GOLD, 0.009, 1);
+    // gauntlet hand + fingers + repulsor
+    const hand = mesh(arm, new THREE.SphereGeometry(0.165,28,20), GOLD, s*1.21,-0.99,0.08, 0.26);
+    hand.scale.set(0.92,1.15,0.92);
+    for (let f = 0; f < 4; f++) {
+      const finger = mesh(arm, new THREE.CapsuleGeometry(0.032,0.13,4,10),
+        GOLD, s*1.21+(f-1.5)*0.07, -1.24, 0.10, 0.28);
+      finger.rotation.z = (f-1.5)*0.10;
+    }
+    const thumb = mesh(arm, new THREE.CapsuleGeometry(0.034,0.11,4,10),
+      GOLD, s*1.08,-1.10,0.14, 0.28);
+    thumb.rotation.z = s*0.7;
+    const rep = new THREE.Mesh(new THREE.CylinderGeometry(0.075,0.075,0.04,28),
+      glowMat(0xe8fbff, 0.95));
+    rep.rotation.x = Math.PI/2; rep.position.set(s*1.21,-0.99,0.24); arm.add(rep);
+    glowSprite(arm, s*1.21,-0.99,0.32, 0.5, CYAN, 0.4, pulse);
 
     const leg = part([s*0.9,-1.1,0]);
-    const thigh = armor(leg, new THREE.CylinderGeometry(0.26,0.185,0.98,18), RED, s*0.34,-0.72,0,0.28,0.45);
+    const thigh = mesh(leg, new THREE.CylinderGeometry(0.27,0.185,1.0,30), RED, s*0.34,-0.72,0, 0.27);
     thigh.rotation.z = s*0.03;
-    const knee = armor(leg, new THREE.CylinderGeometry(0.16,0.16,0.09,18), GOLD, s*0.36,-1.24,0.10,0.3,0.7);
+    plate(leg, [[-0.17,0.42],[0.17,0.42],[0.13,-0.42],[-0.13,-0.42]], 0.09,
+      BRIGHT, s*0.34,-0.70,0.19, 0.26);
+    const knee = mesh(leg, new THREE.CylinderGeometry(0.165,0.165,0.10,28), GOLD, s*0.36,-1.25,0.10, 0.25);
     knee.rotation.x = Math.PI/2;
-    const shin = armor(leg, new THREE.CylinderGeometry(0.17,0.22,0.96,18), DEEP, s*0.37,-1.74,0,0.30,0.50);
-    [-0.45,-1.05,-1.55,-2.02].forEach((y,i)=>{
-      const band = ring(i<2?0.225:0.205, i%2?GOLD:RED, 0.009, 0.65);
-      band.rotation.x=Math.PI/2; band.position.set(s*0.36,y,0); leg.add(band);
-    });
-    line(leg, [[s*0.20,-0.35,0.20],[s*0.30,-0.95,0.22],[s*0.36,-1.45,0.20],[s*0.37,-2.05,0.18]], GOLD, 0.008);
-    const boot = armor(leg, new THREE.BoxGeometry(0.30,0.16,0.58), RED, s*0.37,-2.30,0.13,0.22,0.6);
-    const toe = armor(leg, new THREE.SphereGeometry(0.15,14,10), GOLD, s*0.37,-2.32,0.40,0.28,0.65);
-    toe.scale.set(1,0.55,1);
+    mesh(leg, new THREE.CylinderGeometry(0.17,0.225,0.98,30), DEEP, s*0.37,-1.75,0, 0.3);
+    plate(leg, [[-0.14,0.40],[0.14,0.40],[0.17,-0.38],[-0.17,-0.38]], 0.09,
+      RED, s*0.37,-1.72,0.18, 0.26);
+    tube(leg, [[s*0.22,-0.38,0.26],[s*0.32,-0.95,0.28],[s*0.37,-1.50,0.27],[s*0.37,-2.05,0.24]], GOLD, 0.009, 1);
+    plate(leg, [[-0.16,0.10],[0.16,0.10],[0.15,-0.08],[0.30,-0.14],[-0.16,-0.14]],
+      0.5, RED, s*0.37,-2.28,0.10, 0.27).rotation.x = 0;
+    const toe = mesh(leg, new THREE.SphereGeometry(0.155,24,16), GOLD, s*0.37,-2.34,0.38, 0.26);
+    toe.scale.set(1,0.55,1.1);
+    glowSprite(leg, s*0.37,-2.46,0.12, 0.55, 0xff8a3c, 0.28, pulse);
   });
 
-  /* extra armour detail: gold chest chevron, shoulder lights, shin guards */
-  line(torso, [[-0.62,0.72,0.30],[-0.30,0.60,0.40],[0,0.66,0.42],[0.30,0.60,0.40],[0.62,0.72,0.30]], GOLD, 0.014);
-  line(torso, [[-0.55,1.10,0.26],[0,1.18,0.34],[0.55,1.10,0.26]], BRIGHT, 0.010);
-  [-1,1].forEach(s=>{
-    glowDisc(torso, s*0.52, 1.02, 0.30, 0.035);
-    const guard = armor(torso, new THREE.BoxGeometry(0.34,0.52,0.10), GOLD, s*0.40,0.18,0.24,0.30,0.4);
-    guard.rotation.z = -s*0.14;
-  });
-  /* particle dust — red/gold/cyan blended */
-  let seed=987654; const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
-  const dustCols=[[RED,0.45],[GOLD,0.35],[CYAN,0.20]];
-  dustCols.forEach(([color,frac])=>{
-    const pts=[];
-    for(let i=0;i<650*frac;i++){
-      const a=rnd()*Math.PI*2, r=0.75+rnd()*1.15;
-      pts.push(Math.cos(a)*r, -2.3+rnd()*4.5, Math.sin(a)*r*0.7);
-    }
-    const p=points(pts,color,0.028,0.5); p.material.blending=THREE.AdditiveBlending;
-    g.add(p); spin.push({o:p,axis:'y',speed:0.05});
-  });
-  const halo = ring(2.0, CYAN, 0.01, 0.55);
-  halo.rotation.x = Math.PI/2; halo.position.y = -2.48; g.add(halo);
-  const halo2 = ring(1.65, GOLD, 0.008, 0.45);
-  halo2.rotation.x = Math.PI/2; halo2.position.y = -2.40; g.add(halo2);
-  spin.push({o:halo,axis:'z',speed:0.25},{o:halo2,axis:'z',speed:-0.35});
+  // dust + floor rings
+  const rnd = seeded(98765), dust = [];
+  for (let i = 0; i < 420; i++) {
+    const a = rnd()*Math.PI*2, r = 0.9+rnd()*1.2;
+    dust.push(Math.cos(a)*r, -2.3+rnd()*4.5, Math.sin(a)*r*0.65);
+  }
+  const p = points(g, dust, GOLD, 0.024, 0.4);
+  spin.push({ o: p, axis: 'y', speed: 0.045 });
+  const halo = torus(g, 1.95, 0.016, CYAN, 0, -2.52, 0, 0.3);
+  halo.rotation.x = Math.PI/2; halo.material = glowMat(CYAN, 0.5);
+  const halo2 = torus(g, 1.6, 0.012, GOLD, 0, -2.44, 0, 0.3);
+  halo2.rotation.x = Math.PI/2; halo2.material = glowMat(GOLD, 0.4);
+  spin.push({ o: halo, axis: 'z', speed: 0.2 }, { o: halo2, axis: 'z', speed: -0.3 });
 
-  /* SUIT-UP silhouette: faint wireframe body the armour assembles onto.
-     Hidden in normal view; main.js fades it in only during suit-up.
-     Cheap primitives, one shared unique material, merged to 1 draw. */
-  const silhouetteMat = uniqueMat(CYAN, 0);
+  // suit-up silhouette + HUD rings (fx contract preserved)
+  const silhouetteMat = glowMat(CYAN, 0); silhouetteMat.wireframe = true;
   const silhouette = new THREE.Group();
-  const sil = (geo, x, y, z, sx=1, sy=1, sz=1, rz=0) => {
+  const sil = (geo,x,y,z,sx=1,sy=1,sz=1,rz=0) => {
     const m = new THREE.Mesh(geo, silhouetteMat);
-    m.material.wireframe = true;
-    m.position.set(x, y, z); m.scale.set(sx, sy, sz); m.rotation.z = rz;
-    silhouette.add(m); return m;
+    m.position.set(x,y,z); m.scale.set(sx,sy,sz); m.rotation.z = rz;
+    silhouette.add(m);
   };
-  sil(new THREE.SphereGeometry(0.37, 18, 13), 0, 1.64, 0, 1.04, 1.14, 1.04);
-  sil(new THREE.CylinderGeometry(0.54, 0.35, 1.08, 16, 2), 0, 0.58, 0, 1.28, 1, 0.64);
-  sil(new THREE.CylinderGeometry(0.42, 0.34, 0.42, 14), 0, -0.18, 0, 1.22, 1, 0.66);
-  [-1, 1].forEach(s => {
-    sil(new THREE.CylinderGeometry(0.19, 0.15, 1.75, 10), s*0.99, 0.0, 0.02, 1, 1, 1, s*0.07);
-    sil(new THREE.CylinderGeometry(0.25, 0.20, 1.95, 12), s*0.36, -1.35, 0, 1, 1, 1, s*0.02);
+  sil(new THREE.SphereGeometry(0.37,18,13),0,1.64,0,1.04,1.14,1.04);
+  sil(new THREE.CylinderGeometry(0.54,0.35,1.08,16,2),0,0.58,0,1.28,1,0.64);
+  sil(new THREE.CylinderGeometry(0.42,0.34,0.42,14),0,-0.18,0,1.22,1,0.66);
+  [-1,1].forEach(s => {
+    sil(new THREE.CylinderGeometry(0.19,0.15,1.75,10),s*0.99,0,0.02,1,1,1,s*0.07);
+    sil(new THREE.CylinderGeometry(0.25,0.20,1.95,12),s*0.36,-1.35,0,1,1,1,s*0.02);
   });
-  mergeStatic(silhouette);
-  silhouette.visible = false;
-  g.add(silhouette);
-
-  /* SUIT-UP HUD rings: sweep in as the helmet docks, then stay as a
-     subtle targeting frame around the assembled suit. */
+  mergeStatic(silhouette); silhouette.visible = false; g.add(silhouette);
   const hudRings = [];
-  [[2.35, CYAN, 0.55, 0.5], [2.6, GOLD, -0.38, -0.35], [1.95, TEAL, 0.9, 0.8]]
-    .forEach(([r, color, tilt, speed]) => {
-      const mat = uniqueMat(color, 0);
-      mat.wireframe = true;
-      const holder = new THREE.Group();
-      const t = new THREE.Mesh(new THREE.TorusGeometry(r, 0.011, 5, 72), mat);
-      t.rotation.x = Math.PI / 2 + tilt;
-      t.position.y = -0.25;
-      // tick marks around the ring (merged, same material)
-      for (let k = 0; k < 24; k++) {
-        const a = (k / 24) * Math.PI * 2;
-        const tick = new THREE.Mesh(
-          new THREE.BoxGeometry(0.02, k % 6 === 0 ? 0.16 : 0.08, 0.02), mat);
-        tick.position.set(Math.cos(a) * r, Math.sin(a) * r, 0);
-        tick.rotation.z = a + Math.PI / 2;
-        t.add(tick);
-      }
-      holder.add(t);
-      mergeStatic(holder);
-      g.add(holder);
-      spin.push({ o: holder, axis: 'y', speed });
-      hudRings.push({ mat, base: 0.5 });
-    });
+  [[2.35,CYAN,0.55,0.5],[2.6,GOLD,-0.38,-0.35]].forEach(([r,color,tilt,speed]) => {
+    const mat = glowMat(color, 0);
+    const holder = new THREE.Group();
+    const t = new THREE.Mesh(new THREE.TorusGeometry(r,0.012,8,96), mat);
+    t.rotation.x = Math.PI/2+tilt; t.position.y = -0.25; holder.add(t);
+    for (let k = 0; k < 36; k++) {
+      const a = k/36*Math.PI*2;
+      const tick = new THREE.Mesh(new THREE.BoxGeometry(0.018,k%6===0?0.15:0.07,0.018), mat);
+      tick.position.set(Math.cos(a)*r, Math.sin(a)*r, 0);
+      tick.rotation.z = a+Math.PI/2; t.add(tick);
+    }
+    mergeStatic(holder); g.add(holder);
+    spin.push({ o: holder, axis: 'y', speed });
+    hudRings.push({ mat, base: 0.45 });
+  });
 
-  const spinning = new Set(spin.map(s2 => s2.o));
-  parts.forEach(partGrp => mergeStatic(partGrp, spinning));
-  g.scale.setScalar(0.92);
-  g.position.y = 0.16;
-  /* fx levels 0..1, driven by main.js suit-up sequence. Normal view:
-     reactor/eyes fully lit, silhouette hidden, HUD rings faint. */
-  const fx = {
-    setLevels({ reactor = 1, eyes = 1, silhouette: silLevel = 0, hud = 0 } = {}) {
-      ignite.reactor.forEach(({ mat, base }) => { mat.opacity = base * reactor; });
-      ignite.eyes.forEach(({ mat, base }) => { mat.opacity = base * eyes; });
-      silhouetteMat.opacity = silLevel;
-      silhouette.visible = silLevel > 0.01;
-      hudRings.forEach(({ mat, base }) => { mat.opacity = base * hud; });
-    },
-  };
+  const spinning = new Set(spin.map(s => s.o));
+  parts.forEach(pg => mergeStatic(pg, spinning));
+  g.scale.setScalar(0.92); g.position.y = 0.16;
+  const fx = { setLevels({ reactor = 1, eyes = 1, silhouette: silLevel = 0, hud = 0 } = {}) {
+    ignite.reactor.forEach(({mat,base}) => { mat.opacity = base*reactor; });
+    ignite.eyes.forEach(({mat,base}) => { mat.opacity = base*eyes; });
+    silhouetteMat.opacity = silLevel; silhouette.visible = silLevel > 0.01;
+    hudRings.forEach(({mat,base}) => { mat.opacity = base*hud; });
+  } };
   fx.setLevels({ hud: 0.22 });
-  return { group: g, spin, explode: parts, fx };
+  return { group: g, spin, explode: parts, fx, pulse };
 }
 
+/* ---------- QUORUM: machined server pods, curved replication links --- */
 function quorumCluster() {
-  const g = new THREE.Group(), spin = [], nodes = [];
-  const names = ['A', 'B', 'C', 'D', 'E'];
+  const g = new THREE.Group(), spin = [], pulse = [], nodes = [];
+  const names = ['A','B','C','D','E'];
   for (let i = 0; i < 5; i++) {
-    const a = (i / 5) * Math.PI * 2 - Math.PI / 2;
-    const leader = i === 1;
+    const a = i/5*Math.PI*2 - Math.PI/2, leader = i === 1;
     const node = new THREE.Group();
-    node.position.set(Math.cos(a) * 1.6, Math.sin(a) * 1.6, 0);
-    node.add(wire(new THREE.IcosahedronGeometry(0.42, 1), leader ? GOLD : CYAN, 0.9));
-    node.add(solid(new THREE.SphereGeometry(0.13, 14, 10), leader ? GOLD : TEAL));
-    const halo = ring(0.62, leader ? GOLD : VIOLET, 0.01, 0.7);
-    node.add(halo); spin.push({ o: halo, axis: 'y', speed: leader ? 1.2 : 0.6 });
+    node.position.set(Math.cos(a)*1.58, Math.sin(a)*1.58, 0);
+    // hexagonal machined housing + bevelled face plate + core window
+    const housing = mesh(node, new THREE.CylinderGeometry(0.46,0.46,0.34,6),
+      leader ? 0x6e5218 : GUN, 0,0,0, 0.3);
+    housing.rotation.x = Math.PI/2; housing.rotation.z = Math.PI/6;
+    const face = mesh(node, new THREE.CylinderGeometry(0.38,0.38,0.08,6),
+      leader ? BRASS : STEEL, 0,0,0.18, 0.24);
+    face.rotation.x = Math.PI/2; face.rotation.z = Math.PI/6;
+    const win = new THREE.Mesh(new THREE.CylinderGeometry(0.17,0.17,0.05,32),
+      glowMat(leader ? 0xffe2a8 : 0xd8f7ff, 0.95));
+    win.rotation.x = Math.PI/2; win.position.z = 0.30; node.add(win);
+    pulse.push({ mat: win.material, base: 0.95 });
+    torus(node, 0.23, 0.02, leader ? GOLD : CYAN, 0, 0, 0.30, 0.25);
+    for (let k = 0; k < 6; k++) {
+      const ba = k/6*Math.PI*2 + Math.PI/6;
+      mesh(node, new THREE.CylinderGeometry(0.028,0.028,0.05,10), DARK,
+        Math.cos(ba)*0.33, Math.sin(ba)*0.33, 0.23, 0.4).rotation.x = Math.PI/2;
+    }
+    // status LEDs + antenna ring
+    for (let k = 0; k < 3; k++)
+      glowSprite(node, -0.12+k*0.12, -0.30, 0.26, 0.11, k===1?GOLD:CYAN, 0.55, pulse);
+    const halo = torus(node, 0.60, 0.014, leader ? GOLD : CYAN, 0, 0, -0.05, 0.25);
+    halo.material = glowMat(leader ? GOLD : CYAN, 0.55);
+    spin.push({ o: halo, axis: 'z', speed: leader ? 0.9 : 0.5 });
+    glowSprite(node, 0, 0, 0.34, leader ? 1.15 : 0.85, leader ? GOLD : CYAN, 0.32, pulse);
+    // letter label sprite
+    const c = document.createElement('canvas'); c.width = c.height = 128;
+    const ctx = c.getContext('2d');
+    ctx.font = '300 72px "Segoe UI", sans-serif'; ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle'; ctx.fillStyle = leader ? '#ffd166' : '#bfeaf5';
+    ctx.fillText(names[i], 64, 68);
+    const label = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: new THREE.CanvasTexture(c), transparent: true, opacity: 0.95, depthWrite: false }));
+    label.scale.set(0.34,0.34,1); label.position.set(0, 0.68, 0.1); node.add(label);
     node.userData = { name: names[i], leader };
     g.add(node); nodes.push(node);
   }
-  const linkMat = new THREE.LineBasicMaterial({ color: TEAL, transparent: true, opacity: 0.4 });
-  for (let i = 0; i < 5; i++) for (let j = i + 1; j < 5; j++) {
-    const geo = new THREE.BufferGeometry().setFromPoints(
-      [nodes[i].position, nodes[j].position]);
-    g.add(new THREE.Line(geo, linkMat));
+  // curved links (tubes, not hairlines)
+  for (let i = 0; i < 5; i++) for (let j = i+1; j < 5; j++) {
+    const a = nodes[i].position, b = nodes[j].position;
+    const mid = a.clone().add(b).multiplyScalar(0.5); mid.z = -0.45;
+    const curve = new THREE.QuadraticBezierCurve3(a.clone(), mid, b.clone());
+    const link = new THREE.Mesh(new THREE.TubeGeometry(curve, 28, 0.012, 6),
+      glowMat(i===1||j===1 ? GOLD : CYAN, i===1||j===1 ? 0.5 : 0.28));
+    g.add(link);
   }
-  for (let k = 0; k < 4; k++) {  // replication packets leader -> followers
-    const target = nodes[[0, 2, 3, 4][k]];
-    const curve = new THREE.LineCurve3(nodes[1].position.clone(), target.position.clone());
-    const pulse = solid(new THREE.SphereGeometry(0.06, 10, 10), GOLD);
-    g.add(pulse);
-    spin.push({ o: pulse, curve, speed: 0.35, offset: k * 0.25 });
+  for (let k = 0; k < 4; k++) {
+    const target = nodes[[0,2,3,4][k]];
+    const a = nodes[1].position.clone(), b = target.position.clone();
+    const mid = a.clone().add(b).multiplyScalar(0.5); mid.z = 0.35;
+    const curve = new THREE.QuadraticBezierCurve3(a, mid, b);
+    const packet = mesh(g, new THREE.SphereGeometry(0.055,14,10), GOLD, 0,0,0, 0.2);
+    glowSprite(packet, 0, 0, 0, 0.42, GOLD, 0.55, pulse);
+    spin.push({ o: packet, curve, speed: 0.32, offset: k*0.25 });
   }
-  const core = ring(0.5, GOLD, 0.014); g.add(core);
-  spin.push({ o: core, axis: 'x', speed: 0.7 }, { o: g, axis: 'z', speed: 0.05 });
-  return { group: g, spin, explode: null };
+  // central consensus core: lathe hub + rotating ring
+  const hubProfile = [[0.08,-0.22],[0.30,-0.18],[0.38,0],[0.30,0.18],[0.08,0.22]]
+    .map(p => new THREE.Vector2(...p));
+  const hub = mesh(g, new THREE.LatheGeometry(hubProfile, 48), BRASS, 0,0,-0.1, 0.24);
+  hub.rotation.x = Math.PI/2;
+  const coreRing = torus(g, 0.52, 0.025, GOLD, 0, 0, 0, 0.22);
+  spin.push({ o: coreRing, axis: 'x', speed: 0.7 });
+  glowSprite(g, 0, 0, 0.25, 1.5, GOLD, 0.3, pulse);
+  mergeStatic(g, new Set(spin.map(s => s.o)));
+  return { group: g, spin, explode: null, pulse };
 }
 
+/* ---------- TURBINE: jet engine nacelle, airfoil fan, exhaust -------- */
 function turbine() {
-  const g = new THREE.Group(), spin = [];
-  const rotor = new THREE.Group();
-  for (let i = 0; i < 9; i++) {
-    const blade = wire(new THREE.BoxGeometry(0.34, 1.5, 0.05), i % 2 ? TEAL : CYAN, 0.8);
-    const a = (i / 9) * Math.PI * 2;
-    blade.position.set(Math.cos(a) * 0.95, Math.sin(a) * 0.95, 0);
-    blade.rotation.z = a + Math.PI / 2;
-    blade.rotation.y = 0.55;
-    rotor.add(blade);
+  const g = new THREE.Group(), spin = [], pulse = [];
+  // nacelle casing: lathe profile, open intake
+  const casingProfile = [[1.62,-1.05],[1.78,-0.75],[1.86,-0.25],[1.86,0.35],
+    [1.78,0.80],[1.62,1.02],[1.50,1.02],[1.58,0.70],[1.62,0.20],[1.62,-0.55],[1.50,-0.95]]
+    .map(p => new THREE.Vector2(...p));
+  const casing = mesh(g, new THREE.LatheGeometry(casingProfile, 80), STEEL, 0,0,0, 0.26);
+  casing.rotation.x = Math.PI/2;
+  torus(g, 1.68, 0.07, BRASS, 0, 0, 0.92, 0.22);          // intake lip
+  torus(g, 1.80, 0.035, GUN, 0, 0, 0.30, 0.3);            // casing bands
+  torus(g, 1.80, 0.035, GUN, 0, 0, -0.45, 0.3);
+  for (let k = 0; k < 12; k++) {                          // casing panel seams + bolts
+    const a = k/12*Math.PI*2;
+    tube(g, [[Math.cos(a)*1.84,Math.sin(a)*1.84,0.55],[Math.cos(a)*1.86,Math.sin(a)*1.86,-0.1],
+             [Math.cos(a)*1.78,Math.sin(a)*1.78,-0.7]], GUN, 0.012, 1);
+    mesh(g, new THREE.SphereGeometry(0.035,12,10), BRASS,
+      Math.cos(a)*1.70, Math.sin(a)*1.70, 0.95, 0.3);
   }
-  mergeStatic(rotor);
-  rotor.add(solid(new THREE.SphereGeometry(0.34, 18, 12), GOLD));
-  rotor.add(wire(new THREE.CylinderGeometry(0.2, 0.34, 0.9, 16), CORAL, 0.8));
-  g.add(rotor); spin.push({ o: rotor, axis: 'z', speed: 2.4 });
-  [[1.85, GOLD, 0.3], [2.1, VIOLET, -0.2]].forEach(([r, c, speed]) => {
-    const holder = new THREE.Group(); holder.add(ring(r, c, 0.016, 0.85));
-    g.add(holder); spin.push({ o: holder, axis: 'z', speed });
+  // fan: extruded airfoil blades, twisted
+  const rotor = new THREE.Group(); rotor.position.z = 0.55; g.add(rotor);
+  const bladeShape = [[-0.06,0],[0.10,0.18],[0.13,0.75],[0.05,1.28],[-0.07,1.34],[-0.10,0.7],[-0.09,0.2]];
+  for (let i = 0; i < 18; i++) {
+    const holder = new THREE.Group();
+    holder.rotation.z = i/18*Math.PI*2; rotor.add(holder);
+    const blade = plate(holder, bladeShape, 0.035, i%2 ? 0x9db4c0 : 0x7e97a6, 0, 0.22, 0, 0.24);
+    blade.rotation.y = 0.85; blade.rotation.x = 0.10;
+  }
+  const spinnerProfile = [[0.02,0.78],[0.26,0.52],[0.42,0.12],[0.46,-0.25],[0.34,-0.45]]
+    .map(p => new THREE.Vector2(...p));
+  const spinner = mesh(rotor, new THREE.LatheGeometry(spinnerProfile, 48), BRASS, 0,0,0.05, 0.22);
+  spinner.rotation.x = Math.PI/2;
+  glowSprite(rotor, 0, 0, 0.72, 0.55, GOLD, 0.35, pulse);
+  spin.push({ o: rotor, axis: 'z', speed: 2.6 });
+  // stator vanes behind fan (counter-rotating slowly)
+  const stator = new THREE.Group(); stator.position.z = 0.05; g.add(stator);
+  for (let i = 0; i < 24; i++) {
+    const holder = new THREE.Group(); holder.rotation.z = i/24*Math.PI*2; stator.add(holder);
+    const vane = plate(holder, [[-0.05,0],[0.09,0.3],[0.07,1.05],[-0.07,1.08],[-0.09,0.4]],
+      0.025, GUN, 0, 0.42, 0, 0.38);
+    vane.rotation.y = -0.5;
+  }
+  spin.push({ o: stator, axis: 'z', speed: -0.35 });
+  // exhaust cone + afterburner glow + particle stream
+  const coneProfile = [[0.02,-1.35],[0.28,-1.0],[0.42,-0.55],[0.40,-0.2]]
+    .map(p => new THREE.Vector2(...p));
+  const cone = mesh(g, new THREE.LatheGeometry(coneProfile, 48), COPPER, 0,0,0, 0.32);
+  cone.rotation.x = Math.PI/2;
+  const burn = new THREE.Mesh(new THREE.CylinderGeometry(0.52,0.30,0.5,40,1,true),
+    glowMat(0xff8a3c, 0.30));
+  burn.rotation.x = Math.PI/2; burn.position.z = -1.25; g.add(burn);
+  pulse.push({ mat: burn.material, base: 0.30 });
+  glowSprite(g, 0, 0, -1.45, 1.7, 0xff8a3c, 0.4, pulse);
+  const rnd = seeded(4242), exhaust = [];
+  for (let i = 0; i < 380; i++) {
+    const a = rnd()*Math.PI*2, r = 0.15+rnd()*1.05, z = -0.9-rnd()*1.9;
+    exhaust.push(Math.cos(a)*r*(1+(-z-0.9)*0.12), Math.sin(a)*r*(1+(-z-0.9)*0.12), z);
+  }
+  const p = points(g, exhaust, 0xffa04c, 0.04, 0.65);
+  spin.push({ o: p, axis: 'z', speed: -0.9 });
+  // outer gimbal rings
+  [[2.12, BRASS, 0.28, 0.4],[2.32, STEEL, -0.18, 1.0]].forEach(([r,c,speed,tilt]) => {
+    const holder = new THREE.Group();
+    const ringM = torus(holder, r, 0.02, c, 0, 0, 0, 0.22);
+    ringM.rotation.x = tilt; g.add(holder);
+    spin.push({ o: holder, axis: 'z', speed });
   });
-  const exhaust = [];
-  for (let i = 0; i < 260; i++) {
-    const a = Math.random() * Math.PI * 2, r = 0.3 + Math.random() * 1.3;
-    exhaust.push(Math.cos(a) * r, Math.sin(a) * r, -0.5 - Math.random() * 1.6);
-  }
-  const p = points(exhaust, CORAL, 0.035, 0.6); g.add(p);
-  spin.push({ o: p, axis: 'z', speed: -0.8 });
-  return { group: g, spin, explode: null };
+  mergeStatic(g, new Set(spin.map(s => s.o)));
+  return { group: g, spin, explode: null, pulse };
 }
 
 export const MODELS = [
   { id: 'reactor', tab: 'ARC REACTOR', name: 'ARC REACTOR', sub: 'CLEAN ENERGY CORE',
-    facts: ['Palladium-free core', '3 GJ per second output', 'Self-sustaining reaction'],
+    facts: ['Machined housing, copper coil ring', 'Live core with rotating teeth ring', 'Self-sustaining reaction'],
     build: arcReactor, idle: 'spin', voice: ['arc reactor', 'reactor'] },
   { id: 'globe', tab: 'EARTH GLOBE', name: 'EARTH GLOBE', sub: 'ORBITAL DATA VIEW',
-    facts: ['Surface data nodes', 'Live data arcs with travelling pulses', 'Satellite in inclined orbit'],
+    facts: ['Solid planet, atmosphere shell', 'City lights and live data arcs', 'Satellite in inclined orbit'],
     build: earthGlobe, idle: 'spin', voice: ['earth globe', 'globe', 'earth'] },
   { id: 'suit', tab: 'IRON SUIT', name: 'IRON SUIT', sub: 'MARK VII ARMOUR',
     facts: ['Exploded view available', 'Repulsor flight system', 'Chest arc reactor'],
@@ -489,6 +613,6 @@ export const MODELS = [
     facts: ['Leader Node B, term 1', 'Majority 3 of 5 to commit', 'Replication packets live'],
     build: quorumCluster, idle: 'spin', voice: ['quorum cluster', 'quorum'] },
   { id: 'turbine', tab: 'TURBINE ENGINE', name: 'TURBINE ENGINE', sub: 'PROPULSION TEST RIG',
-    facts: ['9-blade rotor', 'Counter-rotating shroud rings', 'Exhaust particle stream'],
+    facts: ['18-blade airfoil fan', 'Counter-rotating stator vanes', 'Afterburner exhaust stream'],
     build: turbine, idle: 'spin', voice: ['turbine engine', 'turbine', 'engine'] },
 ];
