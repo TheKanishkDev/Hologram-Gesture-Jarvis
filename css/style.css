@@ -358,6 +358,54 @@ body.expand-tracking #expand-hint{color:var(--gold)}
 @keyframes tracking-pulse{from{box-shadow:0 0 14px rgba(255,209,102,.3)}
   to{box-shadow:0 0 42px rgba(255,209,102,.85)}}
 
+/* guide grew two rows (suit-up/music): scroll inside, never overflow */
+#gesture-guide{top:338px;width:264px;max-height:calc(100vh - 398px);
+  overflow-y:auto;scrollbar-width:thin;
+  scrollbar-color:rgba(56,225,255,.4) transparent}
+#guide-rows{gap:6px}
+#guide-rows p{font-size:10.5px;line-height:1.32}
+@media (max-width:1500px){#gesture-guide{width:234px}}
+@media (max-height:820px){#gesture-guide{top:322px;max-height:calc(100vh - 440px)}}
+
+/* MUSIC CARD — floating Spotify player (Aujla Song), bottom-left.
+   Transform/opacity only; embed iframe inside, controls pinchable. */
+#music-card{position:fixed;right:22px;top:438px;z-index:11;width:min(330px,88vw);
+  padding:14px 16px;border-radius:18px;color:var(--ink);
+  background:linear-gradient(155deg,rgba(10,40,30,.90),rgba(4,16,28,.94));
+  border:1.5px solid rgba(125,255,138,.55);
+  box-shadow:0 24px 70px rgba(0,0,0,.6),0 0 44px rgba(125,255,138,.22),0 0 80px rgba(56,225,255,.14);
+  animation:music-in .7s cubic-bezier(.16,1.05,.3,1) both;
+  transition:opacity .6s cubic-bezier(.2,.8,.25,1),transform .6s cubic-bezier(.2,.8,.25,1)}
+@keyframes music-in{from{opacity:0;transform:translateY(46px) scale(.88) rotateX(14deg)}}
+#music-card.closing{animation:music-out .4s ease-in both}
+@keyframes music-out{to{opacity:0;transform:translateY(40px) scale(.9)}}
+#music-head{display:flex;align-items:center;gap:10px}
+#music-title{font-size:11.5px;letter-spacing:.2em;color:#7dff8a;flex:1;
+  white-space:nowrap}
+#music-state{font-size:9.5px;letter-spacing:.24em;color:var(--gold);white-space:nowrap}
+#music-close{padding:3px 10px;border-radius:999px}
+#music-embed{margin-top:12px;border-radius:12px;overflow:hidden;min-height:152px;
+  background:rgba(0,0,0,.35)}
+#music-embed iframe{display:block;width:100%;border:0}
+#music-progress{height:4px;border-radius:99px;background:rgba(255,255,255,.13);
+  margin-top:12px;overflow:hidden}
+#music-bar{display:block;height:100%;width:0;border-radius:99px;background:#7dff8a;
+  box-shadow:0 0 12px rgba(125,255,138,.8);transition:width .35s linear}
+#music-controls{display:flex;align-items:center;gap:12px;margin-top:12px}
+#music-toggle{flex:1;padding:12px 10px;border-color:rgba(125,255,138,.7);color:#7dff8a}
+#music-toggle:hover{background:rgba(125,255,138,.14);color:#fff}
+#music-toggle.attention{animation:open-pulse 1s ease-in-out infinite;
+  background:rgba(125,255,138,.2);color:#fff}
+#music-time{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums;
+  white-space:nowrap}
+#music-next{padding:12px 14px}
+#music-note{font-size:10.5px;line-height:1.5;color:var(--muted);margin-top:11px}
+/* clean human stage / expanded hologram: card sweeps away, music keeps
+   playing; voice pause still works, "show music" brings it back after. */
+body.human-clean #music-card,body.model-expanded #music-card{
+  opacity:0;transform:translateY(50px);pointer-events:none}
+@media (max-width:900px){#music-card{right:12px;top:auto;bottom:190px;width:min(300px,86vw)}}
+
 /* perf-low (adaptive quality bottom tiers): decorative animation off,
    everything functional stays. Set by main.js when FPS needs it. */
 body.perf-low .app-card .card-inner{animation:none}
