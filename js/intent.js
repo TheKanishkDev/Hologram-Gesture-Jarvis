@@ -49,6 +49,33 @@ export function analyzeIntent(raw, { apps = [], models = [], confidence = 1 } = 
   };
 
   // --- explicit phrases first ---
+  // Suit-Up / exploded suit: exact phrases only, never bare "suit".
+  if (/\b(suit up|suitup)\b/.test(cmd))
+    return finish({ kind: 'suit-up', clear: true, confirmLabel: 'suit up' });
+  if (/\b(explode|exploded view|open up)\b.*\b(suit|armour|armor)\b/.test(cmd) ||
+      /\b(suit|armour|armor)\b.*\b(explode|exploded)\b/.test(cmd))
+    return finish({ kind: 'explode-suit', clear: true, confirmLabel: 'explode the suit' });
+  if (/\b(assemble|put together)\b.*\b(suit|armour|armor)\b/.test(cmd) ||
+      /\b(suit|armour|armor)\b.*\b(assemble|back together)\b/.test(cmd))
+    return finish({ kind: 'assemble-suit', clear: true, confirmLabel: 'assemble the suit' });
+  // Music: play/pause/next + music/song words. "open spotify" stays an
+  // app open (below); "next" alone stays next hologram.
+  if (/\b(next|agla)\b.*\b(song|track|gana)\b/.test(cmd) ||
+      /\b(song|track|gana)\b.*\b(next|change|badlo)\b/.test(cmd) ||
+      cmd === 'next song')
+    return finish({ kind: 'music-next', clear: true, confirmLabel: 'open Spotify for the next song' });
+  if (/\b(play|chalao|start|open)\b.*\b(music|song|gana|playlist)\b/.test(cmd) ||
+      /\b(play|chalao)\b.*\b(spotify)\b/.test(cmd) ||
+      /\b(music|song|gana)\b.*\b(play|chalao|open)\b/.test(cmd) ||
+      cmd === 'play music' || cmd === 'play')
+    return finish({ kind: 'music-play', clear: true, confirmLabel: 'play your music' });
+  if (/\b(pause|stop|roko|band)\b.*\b(music|song|gana|playlist)\b/.test(cmd) ||
+      cmd === 'pause music' || cmd === 'pause')
+    return finish({ kind: 'music-pause', clear: true, confirmLabel: 'pause the music' });
+  if (/\b(show|bring)\b.*\b(music|player)\b/.test(cmd) || cmd === 'music')
+    return finish({ kind: 'music-show', clear: true, confirmLabel: 'show the music player' });
+  if (/\b(hide|close|dismiss)\b.*\b(music|player)\b/.test(cmd))
+    return finish({ kind: 'music-hide', clear: true });
   if (/^(back|close|shrink|normal|show cards|exit|band karo|go back)$/.test(cmd) ||
       /\b(show|bring back) (the )?cards\b/.test(cmd) ||
       /\b(normal mode|show everything)\b/.test(cmd))

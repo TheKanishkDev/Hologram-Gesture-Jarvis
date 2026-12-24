@@ -7,6 +7,9 @@ import { analyzeIntent } from './intent.js';
 import { ModeLock } from './mode-lock.js';
 import { ExpandGesture } from './expand-gesture.js';
 import { AppWindowManager, APP_PLACEHOLDER } from './app-window.js';
+import { suitUpPose, suitUpLevels, SUIT_UP_DURATION } from './suit-up.js';
+import { MUSIC_PLAYLIST, SPOTIFY_API_SRC, formatTrackTime,
+         musicStateLabel, musicCommandRoute } from './music.js';
 
 const $ = id => document.getElementById(id);
 /* Floating app cards (NEXUS ring). x/y = centre % of viewport. */
@@ -263,7 +266,11 @@ function exitExpand(announce = false, preserveScale = false) {
   if (MODELS[currentIndex].id === 'human') enterClean();
   if (announce) voice.speak('Back to normal, sir.');
 }
+/* SUIT-UP state (sequence math in suit-up.js). Declared before
+   selectModel so switching models always cancels a running sequence. */
+const suitUp = { active: false, elapsed: 0, spoken: false, freeze: null };
 function selectModel(i, announce = false) {
+  suitUp.active = false; suitUp.freeze = null;
   const next = (i + MODELS.length) % MODELS.length;
   /* Leaving human: particles dissolve first (~0.9s), then the next
      hologram sweeps in. Entering human forms from scattered particles. */
@@ -511,6 +518,7 @@ function executeIntent(intent, raw) {
       if (expandMode) return exitExpand(true);
       if (cleanMode) return exitClean(true);
       if (expandedCard !== null) return closeCard(true);
+      if (music.visible) return hideMusic(true);
       return;
     case 'expand': return enterExpand(true);
     case 'close-weather': return closeWeather(true);
@@ -518,6 +526,7 @@ function executeIntent(intent, raw) {
     case 'close':
       if (weatherOpen) return closeWeather(true);
       if (expandedCard !== null) return closeCard(true);
+      if (music.visible) return hideMusic(true);
       if (cleanMode) return exitClean(true);
       return;
     case 'open-expanded':
@@ -529,6 +538,15 @@ function executeIntent(intent, raw) {
     case 'next': return selectModel(currentIndex + 1, true);
     case 'previous': return selectModel(currentIndex - 1, true);
     case 'explode': return toggleExplode(true);
+    case 'suit-up': return startSuitUp();
+    case 'explode-suit': return explodeSuit();
+    case 'assemble-suit': return assembleSuit();
+    case 'music-play': return playMusic();
+    case 'music-pause': return pauseMusic();
+    case 'music-show': showMusic(); return voice.speak(
+      `Your ${MUSIC_PLAYLIST.name} playlist, sir. Say play music.`);
+    case 'music-hide': return hideMusic(true);
+    case 'music-next': return nextSong();
     case 'fullscreen': return toggleFullscreen();
     case 'reset': return resetView(true);
     case 'time': return voice.speak(`It is ${new Date().toLocaleTimeString('en-IN',
@@ -901,14 +919,162 @@ function stopGestures() {
 }
 
 /* ---------- toolbar / mouse fallback ---------- */
-function toggleExplode(announce = false) {
+function toggleExplode(announce = false, force = null) {
   if (!current?.explode) {
     if (announce) voice.speak('Exploded view is available on the iron suit, sir.');
     return;
   }
-  exploded = !exploded;
+  exploded = force === null ? !exploded : force;
   $('btn-explode').classList.toggle('active', exploded);
   if (announce) voice.speak(exploded ? 'Exploding the suit, sir.' : 'Assembling, sir.');
+}
+/* SUIT UP (sir approved): armour flies in from the edges and assembles
+   piece by piece onto the silhouette, reactor ignites, eyes light,
+   HUD rings sweep in, Jarvis speaks ONCE at the end. Trigger: voice
+   "suit up", SUIT UP button click, or pinch-hold on that button. */
+function startSuitUp() {
+  if (expandMode) exitExpand();
+  if (expandedCard !== null) closeCard();
+  if (weatherOpen) closeWeather();
+  const suitIdx = MODELS.findIndex(m => m.id === 'suit');
+  if (currentIndex !== suitIdx) selectModel(suitIdx);
+  if (MODELS[currentIndex].id !== 'suit') {
+    // Leaving human dissolves first; run suit-up once the suit exists.
+    setTimeout(startSuitUp, 1000);
+    return;
+  }
+  exploded = false; explodeT = 0;
+  $('btn-explode').classList.toggle('active', false);
+  modelEnter = 1;                       // no sweep-in spin over the sequence
+  view.rotY = Math.round(view.rotY / (Math.PI * 2)) * Math.PI * 2;
+  view.rotX = 0.08; view.targetScale = 1;
+  expandGesture.reset(1);
+  suitUp.active = true; suitUp.elapsed = 0;
+  suitUp.spoken = false; suitUp.freeze = null;
+  $('btn-suit-up').classList.add('active');
+}
+function explodeSuit() {
+  const suitIdx = MODELS.findIndex(m => m.id === 'suit');
+  if (currentIndex !== suitIdx) {
+    selectModel(suitIdx);
+    if (MODELS[currentIndex].id !== 'suit') { setTimeout(explodeSuit, 1000); return; }
+  }
+  exitClean();
+  toggleExplode(true, true);
+}
+function assembleSuit() {
+  if (!current?.explode) { voice.speak('The suit is already assembled, sir.'); return; }
+  toggleExplode(true, false);
+}
+/* MUSIC CONTROL — sir's "Aujla Song" playlist, Spotify Embed IFrame
+   API (free). Play/pause/toggle + real playback state from the embed;
+   NO next-track exists in that API, so next opens Spotify's own tab.
+   Logged-out embeds serve 30s previews (stated on the card + guide). */
+const music = { controller: null, loading: false, ready: false,
+  visible: false, pendingPlay: false, verifyTimer: null,
+  state: { ready: false, isPaused: true, isBuffering: false,
+           position: 0, duration: 0, playingURI: '' } };
+function renderMusicState() {
+  const s = music.state;
+  $('music-state').textContent = musicStateLabel(s);
+  const playing = s.isPaused === false;
+  $('music-toggle').textContent = playing ? '❚❚ PAUSE' : '▶ PLAY';
+  $('btn-music').classList.toggle('active', music.visible || playing);
+  const pct = s.duration > 0 ? Math.min(100, s.position / s.duration * 100) : 0;
+  $('music-bar').style.width = pct.toFixed(1) + '%';
+  const time = `${formatTrackTime(s.position)} / ${formatTrackTime(s.duration)}`;
+  if ($('music-time').textContent !== time) $('music-time').textContent = time;
+}
+function ensureMusicPlayer() {
+  if (music.controller || music.loading) return;
+  music.loading = true;
+  const slot = document.createElement('div');
+  $('music-embed').replaceChildren(slot);
+  window.onSpotifyIframeApiReady = api => {
+    api.createController(slot,
+      { uri: MUSIC_PLAYLIST.uri, width: '100%', height: 152 },
+      controller => {
+        music.controller = controller;
+        controller.addListener('ready', () => {
+          music.ready = true; music.state.ready = true;
+          renderMusicState();
+          if (music.pendingPlay) { music.pendingPlay = false; attemptMusicPlay(); }
+        });
+        controller.addListener('playback_update', e => {
+          Object.assign(music.state, e.data || {});
+          renderMusicState();
+        });
+      });
+  };
+  const script = document.createElement('script');
+  script.src = SPOTIFY_API_SRC;
+  script.async = true;
+  script.onerror = () => {
+    music.loading = false;
+    $('music-state').textContent = 'PLAYER FAILED TO LOAD';
+    $('music-note').textContent =
+      'Sir, the Spotify player could not load. Check the connection, or ' +
+      'say “next song” and I will open Spotify in its own tab.';
+  };
+  document.head.appendChild(script);
+}
+function showMusic() {
+  music.visible = true;
+  const card = $('music-card');
+  card.hidden = false; card.classList.remove('closing');
+  ensureMusicPlayer();
+  renderMusicState();
+}
+function hideMusic(announce = false) {
+  if (!music.visible) return;
+  music.visible = false;
+  const card = $('music-card');
+  card.classList.add('closing');
+  setTimeout(() => { if (!music.visible) card.hidden = true; }, 400);
+  renderMusicState();
+  if (announce) voice.speak('Music player hidden, sir. Playback continues.');
+}
+function attemptMusicPlay() {
+  if (!music.controller || !music.ready) { music.pendingPlay = true; return; }
+  try { music.controller.play(); } catch { /* verified below */ }
+  clearTimeout(music.verifyTimer);
+  /* Honest check: voice is not a user click, and Spotify may refuse
+     autoplay. Only claim playing when the embed says so. */
+  music.verifyTimer = setTimeout(() => {
+    if (music.state.isPaused === false || music.state.isBuffering) {
+      $('music-toggle').classList.remove('attention');
+      voice.speak(`Playing your ${MUSIC_PLAYLIST.name} playlist, sir.`);
+    } else {
+      $('music-toggle').classList.add('attention');
+      voice.speak('Sir, Spotify needs one tap to start. ' +
+        'Pinch-hold the Play button, or click it.');
+    }
+  }, 1800);
+}
+function playMusic() {
+  showMusic();
+  $('music-toggle').classList.remove('attention');
+  attemptMusicPlay();
+}
+function pauseMusic(announce = true) {
+  clearTimeout(music.verifyTimer);
+  if (music.controller && music.state.isPaused === false) {
+    try { music.controller.pause(); } catch { /* state event confirms */ }
+    if (announce) voice.speak('Music paused, sir.');
+  } else if (announce) voice.speak('Nothing is playing, sir.');
+}
+function toggleMusic() {
+  showMusic();
+  if (!music.controller || !music.ready) { attemptMusicPlay(); return; }
+  $('music-toggle').classList.remove('attention');
+  if (music.state.isPaused === false) pauseMusic(false);
+  else attemptMusicPlay();
+}
+function nextSong() {
+  // No nextTrack in the Embed API — honest route: Spotify's own tab.
+  $('transcript').textContent =
+    'Next song: opening Spotify in its own tab (embed has no next control).';
+  openApp('Spotify', MUSIC_PLAYLIST.url);
 }
 function resetView(announce = false) {
   if (expandMode) exitExpand();
@@ -922,6 +1088,12 @@ function toggleFullscreen() {
     : document.documentElement.requestFullscreen?.();
 }
 $('btn-explode').addEventListener('click', () => toggleExplode());
+$('btn-suit-up').addEventListener('click', () => startSuitUp());
+$('btn-music').addEventListener('click', () =>
+  music.visible ? hideMusic() : showMusic());
+$('music-toggle').addEventListener('click', () => toggleMusic());
+$('music-next').addEventListener('click', () => nextSong());
+$('music-close').addEventListener('click', () => hideMusic());
 $('btn-reset').addEventListener('click', () => resetView());
 $('btn-fullscreen').addEventListener('click', toggleFullscreen);
 $('btn-help').addEventListener('click', () => $('help').showModal());
@@ -966,6 +1138,8 @@ addEventListener('keydown', e => {
   if (e.key === 'ArrowRight') selectModel(currentIndex + 1, true);
   if (e.key === 'ArrowLeft') selectModel(currentIndex - 1, true);
   if (e.key.toLowerCase() === 'e') toggleExplode();
+  if (e.key.toLowerCase() === 's') startSuitUp();
+  if (e.key.toLowerCase() === 'm') music.visible ? hideMusic() : showMusic();
   if (e.key.toLowerCase() === 'f') toggleFullscreen();
 });
 
@@ -1009,6 +1183,14 @@ if (params.has('tracking')) {              // audit: two-hand sizing state
   $('expand-hint').textContent = 'EXPANDING - PULL HANDS APART TO GROW - TOGETHER TO SHRINK - SIZE STAYS WHEN YOU STOP';
 }
 if (params.has('dragdemo')) { const c = cardPhys[1]; c.x = 260; c.y = 120; c.vx = 500; c.vy = -260; focusCard(1); }     // audit: weather beside avatar
+if (params.has('suit')) selectModel(MODELS.findIndex(m => m.id === 'suit'));
+if (params.has('suitup')) {          // audit: freeze suit-up at ?suitup=<sec>
+  startSuitUp();
+  suitUp.freeze = Math.min(SUIT_UP_DURATION,
+    Math.max(0, parseFloat(params.get('suitup')) || 0));
+  suitUp.elapsed = suitUp.freeze;
+}
+if (params.has('music')) showMusic();   // audit: music card (no autoplay)
 if (params.has('settled') && current?.update) // audit: skip formation
   for (let i = 0; i < 220; i++)
     current.update(i * 0.05, 0.05, forceSpeak, weatherOpen, 1);
@@ -1084,10 +1266,40 @@ function frame(now) {
         (now * 0.0001 * s.speed * 10 + s.offset) % 1, s.o.position);
       else s.o.rotation[s.axis] += s.speed * dt;
     }
-    if (current.explode)
-      for (const p of current.explode)
+    if (current.explode && suitUp.active) {
+      /* SUIT-UP: parts fly in from the edges, lock onto the silhouette
+         one by one; reactor ignites, eyes light, HUD rings sweep in. */
+      if (suitUp.freeze === null) suitUp.elapsed += dt;
+      const elapsed = suitUp.freeze ?? suitUp.elapsed;
+      current.explode.forEach((p, i) => {
+        const pose = suitUpPose(elapsed, i);
+        p.position.set(p.userData.home.x + pose.offset[0],
+          p.userData.home.y + pose.offset[1],
+          p.userData.home.z + pose.offset[2]);
+        p.rotation.set(...pose.rotation);
+      });
+      const levels = suitUpLevels(elapsed);
+      current.fx?.setLevels(levels);
+      if (levels.done && suitUp.freeze === null) {
+        suitUp.active = false;
+        current.explode.forEach(p => {
+          p.position.copy(p.userData.home); p.rotation.set(0, 0, 0);
+        });
+        current.fx?.setLevels({ reactor: 1, eyes: 1, silhouette: 0, hud: 0.22 });
+        $('btn-suit-up').classList.remove('active');
+        if (!suitUp.spoken) {           // speaks ONCE, at the end
+          suitUp.spoken = true;
+          voice.speak('Suit assembled, sir.');
+        }
+      }
+    } else if (current.explode)
+      for (const p of current.explode) {
         p.position.copy(p.userData.home)
           .addScaledVector(p.userData.dir, explodeT * 0.55);
+        p.rotation.x *= 1 - Math.min(1, dt * 8);
+        p.rotation.y *= 1 - Math.min(1, dt * 8);
+        p.rotation.z *= 1 - Math.min(1, dt * 8);
+      }
   }
   const rotTxt = `${Math.round(THREE.MathUtils.radToDeg(view.rotY) % 360)}°`;
   if ($('stat-rot').textContent !== rotTxt) $('stat-rot').textContent = rotTxt;

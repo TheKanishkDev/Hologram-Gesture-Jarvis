@@ -162,10 +162,24 @@ function ironSuit() {
       new THREE.MeshBasicMaterial({color, transparent:true, opacity:op}));
     parent.add(m); return m;
   };
-  const glowDisc = (parent, x, y, z, r, color=0xd8f7ff) => {
-    const d = solid(new THREE.CylinderGeometry(r, r, 0.03, 24), color, 0.98);
+  /* Suit-Up ignition: eye / reactor materials stay UNIQUE (not shared)
+     so main.js can dim them before ignition and flare them after.
+     mergeStatic keeps the material reference on the merged mesh. */
+  const ignite = { eyes: [], reactor: [] };
+  const uniqueMat = (color, opacity) => new THREE.MeshBasicMaterial({
+    color, transparent: true, opacity, depthWrite: false });
+  const glowDisc = (parent, x, y, z, r, color=0xd8f7ff, collect=null) => {
+    const d = collect
+      ? new THREE.Mesh(new THREE.CylinderGeometry(r, r, 0.03, 24),
+          uniqueMat(color, 0.98))
+      : solid(new THREE.CylinderGeometry(r, r, 0.03, 24), color, 0.98);
+    if (collect) collect.push({ mat: d.material, base: 0.98 });
     d.rotation.x = Math.PI/2; d.position.set(x,y,z); parent.add(d);
-    const halo = solid(new THREE.SphereGeometry(r*1.7, 14, 10), CYAN, 0.13);
+    const halo = collect
+      ? new THREE.Mesh(new THREE.SphereGeometry(r*1.7, 14, 10),
+          uniqueMat(CYAN, 0.13))
+      : solid(new THREE.SphereGeometry(r*1.7, 14, 10), CYAN, 0.13);
+    if (collect) collect.push({ mat: halo.material, base: 0.13 });
     halo.position.set(x,y,z); parent.add(halo); return d;
   };
 
@@ -188,10 +202,14 @@ function ironSuit() {
   line(helmet, [[-0.26,1.86,0.36],[-0.12,1.905,0.41],[0.12,1.905,0.41],[0.26,1.86,0.36]], DEEP, 0.011);
   [-1,1].forEach(s=>{
     line(helmet, [[s*0.25,1.78,0.35],[s*0.235,1.58,0.40],[s*0.17,1.38,0.38],[s*0.10,1.27,0.34]], DEEP, 0.008);
-    // angular glowing eye slit + halo
-    const eye = solid(new THREE.BoxGeometry(0.19,0.042,0.02), 0xeafcff, 1);
+    // angular glowing eye slit + halo (unique mats: suit-up ignition)
+    const eye = new THREE.Mesh(new THREE.BoxGeometry(0.19,0.042,0.02),
+      uniqueMat(0xeafcff, 1));
+    ignite.eyes.push({ mat: eye.material, base: 1 });
     eye.position.set(s*0.138, 1.725, 0.43); eye.rotation.z = -s*0.22; helmet.add(eye);
-    const eyeGlow = solid(new THREE.SphereGeometry(0.085,14,10), CYAN, 0.20);
+    const eyeGlow = new THREE.Mesh(new THREE.SphereGeometry(0.085,14,10),
+      uniqueMat(CYAN, 0.20));
+    ignite.eyes.push({ mat: eyeGlow.material, base: 0.20 });
     eyeGlow.scale.set(1.5,0.5,0.4); eyeGlow.position.copy(eye.position);
     eyeGlow.rotation.z = -s*0.16; helmet.add(eyeGlow);
     // ear pod
@@ -230,7 +248,7 @@ function ironSuit() {
   }
   line(torso, [[0,0.62,0.38],[0,0.30,0.34],[0,-0.05,0.28]], GOLD, 0.008);
   const reactor = part([0,0.15,2.0]);
-  glowDisc(reactor, 0, 0.84, 0.40, 0.145);
+  glowDisc(reactor, 0, 0.84, 0.40, 0.145, 0xd8f7ff, ignite.reactor);
   [0.185,0.225].forEach((r,i)=>{
     const rr = ring(r, i?CYAN:GOLD, 0.013, 0.95); rr.position.set(0,0.84,0.40); reactor.add(rr);
     spin.push({o:rr, axis:'z', speed:i?-0.9:0.7});
@@ -300,11 +318,73 @@ function ironSuit() {
   const halo2 = ring(1.65, GOLD, 0.008, 0.45);
   halo2.rotation.x = Math.PI/2; halo2.position.y = -2.40; g.add(halo2);
   spin.push({o:halo,axis:'z',speed:0.25},{o:halo2,axis:'z',speed:-0.35});
+
+  /* SUIT-UP silhouette: faint wireframe body the armour assembles onto.
+     Hidden in normal view; main.js fades it in only during suit-up.
+     Cheap primitives, one shared unique material, merged to 1 draw. */
+  const silhouetteMat = uniqueMat(CYAN, 0);
+  const silhouette = new THREE.Group();
+  const sil = (geo, x, y, z, sx=1, sy=1, sz=1, rz=0) => {
+    const m = new THREE.Mesh(geo, silhouetteMat);
+    m.material.wireframe = true;
+    m.position.set(x, y, z); m.scale.set(sx, sy, sz); m.rotation.z = rz;
+    silhouette.add(m); return m;
+  };
+  sil(new THREE.SphereGeometry(0.37, 18, 13), 0, 1.64, 0, 1.04, 1.14, 1.04);
+  sil(new THREE.CylinderGeometry(0.54, 0.35, 1.08, 16, 2), 0, 0.58, 0, 1.28, 1, 0.64);
+  sil(new THREE.CylinderGeometry(0.42, 0.34, 0.42, 14), 0, -0.18, 0, 1.22, 1, 0.66);
+  [-1, 1].forEach(s => {
+    sil(new THREE.CylinderGeometry(0.19, 0.15, 1.75, 10), s*0.99, 0.0, 0.02, 1, 1, 1, s*0.07);
+    sil(new THREE.CylinderGeometry(0.25, 0.20, 1.95, 12), s*0.36, -1.35, 0, 1, 1, 1, s*0.02);
+  });
+  mergeStatic(silhouette);
+  silhouette.visible = false;
+  g.add(silhouette);
+
+  /* SUIT-UP HUD rings: sweep in as the helmet docks, then stay as a
+     subtle targeting frame around the assembled suit. */
+  const hudRings = [];
+  [[2.35, CYAN, 0.55, 0.5], [2.6, GOLD, -0.38, -0.35], [1.95, TEAL, 0.9, 0.8]]
+    .forEach(([r, color, tilt, speed]) => {
+      const mat = uniqueMat(color, 0);
+      mat.wireframe = true;
+      const holder = new THREE.Group();
+      const t = new THREE.Mesh(new THREE.TorusGeometry(r, 0.011, 5, 72), mat);
+      t.rotation.x = Math.PI / 2 + tilt;
+      t.position.y = -0.25;
+      // tick marks around the ring (merged, same material)
+      for (let k = 0; k < 24; k++) {
+        const a = (k / 24) * Math.PI * 2;
+        const tick = new THREE.Mesh(
+          new THREE.BoxGeometry(0.02, k % 6 === 0 ? 0.16 : 0.08, 0.02), mat);
+        tick.position.set(Math.cos(a) * r, Math.sin(a) * r, 0);
+        tick.rotation.z = a + Math.PI / 2;
+        t.add(tick);
+      }
+      holder.add(t);
+      mergeStatic(holder);
+      g.add(holder);
+      spin.push({ o: holder, axis: 'y', speed });
+      hudRings.push({ mat, base: 0.5 });
+    });
+
   const spinning = new Set(spin.map(s2 => s2.o));
   parts.forEach(partGrp => mergeStatic(partGrp, spinning));
   g.scale.setScalar(0.80);
   g.position.y = 0.18;
-  return { group: g, spin, explode: parts };
+  /* fx levels 0..1, driven by main.js suit-up sequence. Normal view:
+     reactor/eyes fully lit, silhouette hidden, HUD rings faint. */
+  const fx = {
+    setLevels({ reactor = 1, eyes = 1, silhouette: silLevel = 0, hud = 0 } = {}) {
+      ignite.reactor.forEach(({ mat, base }) => { mat.opacity = base * reactor; });
+      ignite.eyes.forEach(({ mat, base }) => { mat.opacity = base * eyes; });
+      silhouetteMat.opacity = silLevel;
+      silhouette.visible = silLevel > 0.01;
+      hudRings.forEach(({ mat, base }) => { mat.opacity = base * hud; });
+    },
+  };
+  fx.setLevels({ hud: 0.22 });
+  return { group: g, spin, explode: parts, fx };
 }
 
 function quorumCluster() {

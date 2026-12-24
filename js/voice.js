@@ -19,6 +19,9 @@ const WORD_FIXES = [
   [/\b(agla|aage wala)\b/g, 'next'],
   [/\b(pichla|peeche wala)\b/g, 'previous'],
   [/\b(chalao|chala do)\b/g, 'open'],
+  [/\b(gana|gaana|geet)\b/g, 'song'],
+  [/गाना|गीत/g, 'song'],
+  [/\b(shoot up|suitup|soot up)\b/g, 'suit up'],
   // app / model mishearings
   [/\b(you tube|u tube|youtub|you tub)\b/g, 'youtube'],
   [/\b(whats app|watsapp|whatsap)\b/g, 'whatsapp'],
@@ -61,7 +64,7 @@ export function normalizeTranscript(raw) {
   return t;
 }
 
-const STRONG_COMMAND = /\b(open|launch|show|switch to|close|weather|next|previous|explode|assemble|full ?screen|reset view)\b/;
+const STRONG_COMMAND = /\b(open|launch|show|switch to|close|weather|next|previous|explode|assemble|suit up|play music|pause music|next song|full ?screen|reset view)\b/;
 const FILLER = /^(uh+|um+|hmm+|ah+|oh+|ha+|the|a|i|you)$/;
 
 export class VoiceEngine {
