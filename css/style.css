@@ -1080,3 +1080,26 @@ body.ui-collapsed #reticle,body.ui-collapsed #scan-sweep{
 #fist-progress-bar{height:100%;width:0;border-radius:999px;
   background:linear-gradient(90deg,#3fa9cf,#ffd166);
   box-shadow:0 0 18px rgba(255,209,102,.8);transition:width .08s linear}
+
+/* Pointed-city card: only the pointed city, in EVERY globe state —
+   normal, maximized (model-expanded) and apps-minimized
+   (ui-collapsed, only globe). Never hidden by those states. */
+#city-card{position:fixed;right:22px;bottom:118px;z-index:25;
+  width:min(330px,88vw);padding:16px 18px;border-radius:14px;color:var(--ink);
+  background:linear-gradient(155deg,rgba(10,22,32,.94),rgba(4,10,16,.96));
+  border:1px solid rgba(255,209,102,.55);
+  box-shadow:0 24px 70px rgba(0,0,0,.65),0 0 40px rgba(255,209,102,.18);
+  animation:music-in .35s cubic-bezier(.16,1.05,.3,1) both;pointer-events:none}
+.city-card-title{font-size:11px;letter-spacing:.26em;color:var(--gold)}
+.city-card-time{font-size:38px;font-weight:250;color:#fff;line-height:1.15;
+  margin:4px 0 2px;font-variant-numeric:tabular-nums}
+.city-card-big{font-size:30px;font-weight:250;color:#fff;margin:2px 0 10px;
+  font-variant-numeric:tabular-nums}
+.city-card-big small{font-size:14px;color:#bfeaf5}
+body.model-expanded #city-card,body.ui-collapsed #city-card{
+  opacity:1!important;pointer-events:none;right:34px;bottom:40px;
+  width:min(420px,90vw);padding:22px 26px}
+body.model-expanded .city-card-time,body.ui-collapsed .city-card-time{font-size:54px}
+body.model-expanded .city-card-big,body.ui-collapsed .city-card-big{font-size:40px}
+@media (max-width:900px){#city-card{right:12px;bottom:96px}
+  body.model-expanded #city-card,body.ui-collapsed #city-card{right:12px;bottom:24px}}
