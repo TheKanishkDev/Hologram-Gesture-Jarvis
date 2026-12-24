@@ -941,3 +941,34 @@ body[data-voice-phase="thinking"] #reticle .r1{animation-duration:14s}
 #reticle{transform:translate(-50%,-50%)}
 body.perf-low #reticle{animation:none}
 @media (prefers-reduced-motion:reduce){#reticle{animation:none!important}}
+
+/* ===== EXPANDED GLOBE CARDS: premium clean grid (sir, 2026-12-24) =====
+   Uniform solid plates, no tilt/parallax/float in expanded mode —
+   one organised 3x3 grid, readable over the wireframe globe. */
+body.model-expanded .app-card{width:206px;height:66px;border-radius:3px;
+  background:linear-gradient(180deg,rgba(8,18,28,.94),rgba(4,10,16,.92));
+  border:1px solid rgba(111,195,216,.34);
+  box-shadow:0 16px 40px rgba(0,0,0,.55),inset 0 1px 0 rgba(159,216,232,.14);
+  transform:translate(-50%,-50%) translate(var(--dx,0px),var(--dy,0px))}
+body.model-expanded .app-card::before{display:none}
+body.model-expanded .app-card .card-inner{transform:none;animation:none;
+  grid-template-columns:34px 1fr;column-gap:11px;row-gap:3px;padding:0 14px}
+body.model-expanded .app-card .card-inner::before,
+body.model-expanded .app-card .card-inner::after{display:none}
+body.model-expanded .app-card .card-icon{width:34px;height:34px;display:grid;
+  place-items:center;font-size:16px;color:var(--accent);
+  border:1px solid color-mix(in srgb,var(--accent) 55%,transparent);
+  background:rgba(111,195,216,.06);box-shadow:none}
+body.model-expanded .app-card .card-name{font-size:12px;font-weight:600;
+  letter-spacing:.2em;color:#f2f8fb;white-space:nowrap}
+body.model-expanded .app-card .card-status{font-size:8.5px;letter-spacing:.01em;font-family:"Segoe UI",system-ui,sans-serif;
+  color:#93aebc;text-transform:none;white-space:nowrap;overflow:hidden;
+  text-overflow:ellipsis}
+body.model-expanded .app-card:hover,body.model-expanded .app-card.hover{
+  border-color:rgba(159,216,232,.8);
+  box-shadow:0 18px 44px rgba(0,0,0,.6),0 0 24px rgba(111,195,216,.18)}
+body.model-expanded .app-card.focused{border-color:var(--gold);
+  box-shadow:0 18px 44px rgba(0,0,0,.6),0 0 28px rgba(217,164,65,.30)}
+@media (max-width:1100px){body.model-expanded .app-card{width:150px;height:58px}
+  body.model-expanded .app-card .card-name{font-size:10.5px}
+  body.model-expanded .app-card .card-status{font-size:8px}}

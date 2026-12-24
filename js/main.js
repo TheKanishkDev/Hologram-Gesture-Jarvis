@@ -70,7 +70,7 @@ emberLight.position.set(0, -3.4, 3.2); scene.add(emberLight);
 const coreLight = new THREE.PointLight(0x7fd4ea, 14, 14);
 coreLight.position.set(0, 0.3, 3.4); scene.add(coreLight);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.12;
+renderer.toneMappingExposure = 1.0;
 /* Studio environment for real metal reflections: a tiny gradient room
    baked once through PMREM — premium speculars, zero per-frame cost. */
 {
@@ -264,8 +264,8 @@ const cardPhys = APPS.map(() => ({ x:0, y:0, vx:0, vy:0, tx:0, ty:0,
 /* Expanded mode: cards live INSIDE the globe — 3x3 orbit grid around centre. */
 const expandPos = i => {
   const m = Math.min(innerWidth, innerHeight);
-  return { x: innerWidth / 2 + (i % 3 - 1) * m * 0.255,
-           y: innerHeight * 0.47 + (Math.floor(i / 3) - 1) * m * 0.235 };
+  return { x: innerWidth / 2 + (i % 3 - 1) * m * 0.275,
+           y: innerHeight * 0.47 + (Math.floor(i / 3) - 1) * m * 0.24 };
 };
 const cardHome = i => expandMode ? expandPos(i)
   : { x: APPS[i].x / 100 * innerWidth, y: APPS[i].y / 100 * innerHeight };
