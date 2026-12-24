@@ -541,51 +541,72 @@ class GestureState {
   reset() { this.state = 'point'; this.candidate = null; this.votes = []; this.settleUntil = 0; }
 }
 
-/* Fist pull: fist formed in the TOP HALF and pulled DOWN collapses
-   the UI to minimal; fist in the BOTTOM HALF pulled UP restores it.
-   Sir's camera reality (2026-12-24): his fist at the "top" of frame
-   reads y~0.3-0.45, a natural pull travels ~0.2 of frame height, and
-   fist detection drops for a frame or two mid-pull — the old gates
-   (top quarter, 0.34 travel, instant reset on one non-fist frame)
-   never fired for him. Now: any top/bottom-half start, 0.18 travel,
-   300ms dropout grace, generous sideways tolerance. A fist held
-   still (freeze/arm) still never fires — travel is required. */
+/* Fist pull: fist pulled DOWN collapses the UI to minimal; fist
+   pulled UP restores it. ROOT CAUSE of sir's "still not minimizing"
+   (2026-12-24): direction was decided by which half the fist was in
+   when detection CONFIRMED (vote + 120ms hold) — by then his pull
+   had already carried the fist past midline, so it armed "restore"
+   and pulling down counted as the wrong way and reset. Also the
+   strict fist state (index curled + 3 curled) often never confirmed
+   during a moving pull, and one dropped tracking frame in main.js
+   reset the detector outright.
+   Now VERY forgiving: direction comes from travel between the
+   highest/lowest points seen while fist-like (extremes tracking),
+   the caller says which direction it wants (minimize unless already
+   collapsed), fist-FORMING counts, travel is only 0.12 of frame,
+   dropout grace 800ms, window 4s. A fist held still still never
+   fires — travel is required. Mostly-horizontal = swipe, not pull. */
+export function isFistLike(h) {
+  return !!h && !h.pointing &&
+    (h.fist || h.fistForming ||
+     (h.indexCurled && h.curled >= 2) ||
+     (!h.indexExtended && h.curled >= 3));
+}
+export const FIST_PULL_TRAVEL = 0.12;
 export class FistPullDetector {
   constructor() { this.reset(); }
-  reset() { this.anchor = null; this.lastFireAt = -Infinity; this.progress = 0; }
-  push(p, now, isFist, blocked = false) {
-    if (blocked) { this.anchor = null; this.progress = 0; return null; }
+  reset() { this.anchor = null; this.lastFireAt = -Infinity;
+            this.progress = 0; this.armedDir = null; }
+  push(p, now, isFist, blocked = false, preferDir = null) {
+    if (blocked) { this.anchor = null; this.progress = 0;
+                   this.armedDir = null; return null; }
     if (!isFist) {
-      // dropout grace: keep the anchor briefly, fist often flickers
-      if (this.anchor && now - this.anchor.lastFistAt > 300) {
-        this.anchor = null; this.progress = 0;
+      // dropout grace: keep the anchor, fist/tracking flickers mid-pull
+      if (this.anchor && now - this.anchor.lastFistAt > 800) {
+        this.anchor = null; this.progress = 0; this.armedDir = null;
       }
       return null;
     }
-    if (!this.anchor) {
-      // arm anywhere in the half the pull starts from; direction is
-      // decided by which half — exactly midline arms down (minimize
-      // is the primary action; restore starts clearly low).
-      this.anchor = { x: p.x, y: p.y, t: now, lastFistAt: now,
-                      dir: p.y <= 0.52 ? 'down' : 'up' };
-      this.progress = 0;
+    if (!this.anchor || now - this.anchor.t > 4000) {
+      this.anchor = { minX: p.x, minY: p.y, maxX: p.x, maxY: p.y,
+                      t: now, lastFistAt: now };
+      this.progress = 0; this.armedDir = preferDir;
       return null;
     }
     const a = this.anchor; a.lastFistAt = now;
-    const dy = p.y - a.y, dx = Math.abs(p.x - a.x);
-    if (now - a.t > 2500) { this.anchor = null; this.progress = 0; return null; }
-    const travel = a.dir === 'down' ? dy : -dy;
-    this.progress = Math.max(0, Math.min(1, travel / 0.18));
-    if (travel >= 0.18 && dx <= Math.max(0.28, travel * 1.1) &&
-        now - this.lastFireAt > 900) {
-      this.lastFireAt = now; this.anchor = null; this.progress = 0;
-      return a.dir;
+    if (p.y < a.minY) { a.minY = p.y; a.minX = p.x; }
+    if (p.y > a.maxY) { a.maxY = p.y; a.maxX = p.x; }
+    const downTravel = p.y - a.minY, upTravel = a.maxY - p.y;
+    const downDx = Math.abs(p.x - a.minX), upDx = Math.abs(p.x - a.maxX);
+    // Mostly-horizontal travel is a swipe, never a pull.
+    const ok = (travel, dx) => travel >= FIST_PULL_TRAVEL &&
+      dx < travel + 0.05;  // diagonal ok, sideways swipe never
+    const dirs = preferDir ? [preferDir] : ['down', 'up'];
+    this.armedDir = preferDir ||
+      (downTravel >= upTravel ? 'down' : 'up');
+    const travel = this.armedDir === 'down' ? downTravel : upTravel;
+    this.progress = Math.max(0, Math.min(1, travel / FIST_PULL_TRAVEL));
+    for (const dir of dirs) {
+      const tr = dir === 'down' ? downTravel : upTravel;
+      const dx = dir === 'down' ? downDx : upDx;
+      if (ok(tr, dx) && now - this.lastFireAt > 900) {
+        this.lastFireAt = now; this.anchor = null;
+        this.progress = 1; this.armedDir = dir;
+        return dir;
+      }
     }
-    // moved decisively the wrong way: drop, re-arm from new spot
-    if (travel < -0.14) { this.anchor = null; this.progress = 0; }
     return null;
   }
-  get armedDir() { return this.anchor?.dir || null; }
 }
 
 export class HandStabilizer {

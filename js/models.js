@@ -327,6 +327,7 @@ function earthGlobe() {
   issLabel.position.y = 0.16; iss.add(issLabel);
   iss.visible = false;
   let focusTarget = null;   // {rotY, rotX} while a city/ISS is selected
+  let hoverSlow = 0, spinFactor = 1;  // finger near a city -> globe holds still
   const live = {
     markers() {
       const out = [...cityMarkers];
@@ -337,7 +338,7 @@ function earthGlobe() {
     /* Rotate the planet so lat/lon faces sir and hold it there
        (auto-spin pauses) until clearFocus() resumes the revolve. */
     focus(lat, lon) {
-      planetSpin.speed = 0;
+      planetSpin.speed = 0; hoverSlow = 0;
       const wantY = -lon * Math.PI / 180;
       const cur = planet.rotation.y;
       const wrapped = cur + Math.atan2(Math.sin(wantY - cur),
@@ -345,7 +346,7 @@ function earthGlobe() {
       focusTarget = { rotY: wrapped,
         rotX: Math.max(-0.85, Math.min(0.85, lat * Math.PI / 180)) };
     },
-    clearFocus() { focusTarget = null; planetSpin.speed = 0.10; },
+    clearFocus() { focusTarget = null; hoverSlow = 0; },
     get focused() { return focusTarget !== null; },
     setSelected(name) {
       for (const m of cityMarkers) {
@@ -357,11 +358,21 @@ function earthGlobe() {
       }
       iss.scale.setScalar(name === 'ISS' ? 1.6 : 1);
     },
-    setHover(name) {
+    /* Hovering a city (slow=1) stops the revolve so sir can pinch /
+       dwell it; approaching eases the spin down. Released on leave. */
+    setHover(name, slow = 0) {
+      hoverSlow = Math.max(0, Math.min(1, slow));
       for (const m of cityMarkers)
-        if (m.ring.scale.x < 2) m.ring.scale.setScalar(m.name === name ? 1.6 : 1);
+        if (m.ring.scale.x < 2)
+          m.ring.scale.setScalar(m.name === name ? 2.0 : 1);
     },
     tick(dt) {
+      // Ease spin toward hover target: full stop near a city, full
+      // revolve otherwise. Focus (selected city) always holds.
+      const target = focusTarget ? 0 : 1 - hoverSlow;
+      spinFactor += (target - spinFactor) * Math.min(1, dt * 5);
+      if (Math.abs(target - spinFactor) < 0.01) spinFactor = target;
+      planetSpin.speed = 0.10 * spinFactor;
       const k = Math.min(1, dt * 3.2);
       if (focusTarget) {
         planet.rotation.y += (focusTarget.rotY - planet.rotation.y) * k;

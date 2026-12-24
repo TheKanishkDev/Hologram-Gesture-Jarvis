@@ -136,13 +136,39 @@ export function conditionLabel(code) {
 }
 
 /* Nearest front-facing marker within radius px of (x,y), else null.
-   markers: [{name, sx, sy, front}] in screen pixels. */
-export function pickMarker(markers, x, y, radius = 88) {
+   markers: [{name, sx, sy, front}] in screen pixels. Radius is HUGE
+   by default (sir, 2026-12-24: globe spins, pinch kept missing the
+   city) — nearest city wins, precision is not required. Returned
+   marker carries `dist` so callers can slow the globe as the finger
+   approaches and show dwell progress. */
+export const MARKER_PICK_RADIUS = 190;
+export const MARKER_SLOW_RADIUS = 380;
+export function pickMarker(markers, x, y, radius = MARKER_PICK_RADIUS) {
   let best = null, bestD = radius;
   for (const m of markers) {
     if (!m.front) continue;
     const d = Math.hypot(m.sx - x, m.sy - y);
-    if (d < bestD) { bestD = d; best = m; }
+    if (d < bestD) { bestD = d; best = { ...m, dist: d }; }
   }
   return best;
+}
+
+/* How much to slow the globe spin for a finger `dist` px from the
+   nearest city: 1 = full stop (inside pick radius, city holds still
+   under the fingertip), easing to 0 at MARKER_SLOW_RADIUS. */
+export function hoverSlowFactor(dist) {
+  if (!isFinite(dist)) return 0;
+  if (dist <= MARKER_PICK_RADIUS) return 1;
+  if (dist >= MARKER_SLOW_RADIUS) return 0;
+  const t = (dist - MARKER_PICK_RADIUS) /
+    (MARKER_SLOW_RADIUS - MARKER_PICK_RADIUS);
+  return 1 - t * t * (3 - 2 * t);   // smoothstep out
+}
+
+/* Dwell select: hold the fingertip on/near a city (no pinch needed)
+   for DWELL_MS and it selects. Progress 0..1 for the chip/bar. */
+export const DWELL_MS = 900;
+export function dwellProgress(since, now, ms = DWELL_MS) {
+  if (!since) return 0;
+  return Math.max(0, Math.min(1, (now - since) / ms));
 }

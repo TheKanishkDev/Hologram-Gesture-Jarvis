@@ -1,9 +1,11 @@
 import * as THREE from 'three';
 import { MODELS } from './models.js';
-import { GestureEngine, permissionMessage, SwipeDetector, FistPullDetector } from './gestures.js';
+import { GestureEngine, permissionMessage, SwipeDetector, FistPullDetector, isFistLike } from './gestures.js';
 import { CITIES, ISS_URL, FLIGHTS_NOTE, subsolarPoint, isDaylight,
   weatherCitiesUrl, parseCityWeather, parseISS, fmtLatLon, searchUrl,
-  KEYBOARD_ROWS, typeKey, dragScroll, conditionLabel, pickMarker } from './live.js';
+  KEYBOARD_ROWS, typeKey, dragScroll, conditionLabel, pickMarker,
+  MARKER_PICK_RADIUS, MARKER_SLOW_RADIUS, hoverSlowFactor,
+  DWELL_MS, dwellProgress } from './live.js';
 import { ModeLock } from './mode-lock.js';
 import { ExpandGesture } from './expand-gesture.js';
 import { AppWindowManager, APP_OPEN_ANIMATION_MS } from './app-window.js';
@@ -682,7 +684,11 @@ const gestures = new GestureEngine($('camera'), $('landmarks'), {
       hoverCandidate = -1;
       cardEls.forEach(el => { el.classList.remove('hover'); el.style.setProperty('--dwell', 0); });
       fistSince = 0; modeLock.mode = null; pinchFrozenScale = null;
-      dragWindow = null; dragScrollEl = null; fistPull.reset();
+      dragWindow = null; dragScrollEl = null;
+      /* fistPull NOT reset here: dropped tracking frames mid-pull
+         were killing minimize; its 800ms grace handles real loss. */
+      if (lastHandSeenAt && nowMs() - lastHandSeenAt > 800)
+        showFistProgress(null, 0);
       if (dragCard >= 0) { cardPhys[dragCard].held = false;
         cardEls[dragCard].classList.remove('dragging'); dragCard = -1; }
       return;
@@ -798,10 +804,50 @@ const gestures = new GestureEngine($('camera'), $('landmarks'), {
       }
     } else hoverCandidate = -1;
 
-    hoverLiveMarker = (!twoHands && !h.fist &&
+    /* Globe city picking (sir: "globe spins, pinch nahi ho raha"):
+       HUGE pick radius, finger near a city SLOWS then STOPS the
+       revolve, and holding the fingertip there DWELL-selects — no
+       precise pinch on a moving target needed. City list rows dwell
+       the same way. Pinch still works, with a grace window. */
+    const rowEl = hitEl?.closest('.live-city, #live-iss-btn');
+    const nearMarker = (!twoHands && !h.fist && !rowEl &&
       !hitEl?.closest('button, .holo-window'))
-      ? markerAt(cursor.tx, cursor.ty) : null;
-    if (liveVisible) globeLive()?.setHover(hoverLiveMarker?.name || null);
+      ? markerAt(cursor.tx, cursor.ty, MARKER_SLOW_RADIUS) : null;
+    hoverLiveMarker = nearMarker && nearMarker.dist <=
+      Math.max(MARKER_PICK_RADIUS,
+               Math.min(innerWidth, innerHeight) * 0.26)
+      ? nearMarker : null;
+    if (hoverLiveMarker) {
+      lastHoverLiveMarker = hoverLiveMarker;
+      lastHoverLiveAt = now;
+    }
+    if (liveVisible) globeLive()?.setHover(
+      hoverLiveMarker?.name || nearMarker?.name || null,
+      hoverSlowFactor(nearMarker?.dist ?? Infinity));
+    const dwellTarget = hoverLiveMarker
+      ? { kind: hoverLiveMarker.kind, name: hoverLiveMarker.name }
+      : rowEl ? (rowEl.id === 'live-iss-btn'
+          ? { kind: 'iss', name: 'ISS' }
+          : { kind: 'city', name: rowEl.dataset.city })
+      : null;
+    dwellLiveProgress = 0;
+    if (dwellTarget && !h.pinch && !h.fist && !twoHands &&
+        selectedLive?.name !== dwellTarget.name) {
+      const key = dwellTarget.kind + ':' + dwellTarget.name;
+      if (dwellLiveKey !== key) { dwellLiveKey = key; dwellLiveSince = now; }
+      dwellLiveProgress = dwellProgress(dwellLiveSince, now);
+      cursorEl.style.setProperty('--dwell', dwellLiveProgress);
+      if (dwellLiveProgress >= 1 && dwellLiveDoneKey !== key) {
+        dwellLiveDoneKey = key;
+        selectLive(dwellTarget.kind, dwellTarget.name);
+      }
+    } else {
+      if (!dwellTarget) { dwellLiveKey = null; dwellLiveDoneKey = null; }
+      dwellLiveSince = 0;
+    }
+    document.querySelectorAll('.live-city.hover, #live-iss-btn.hover')
+      .forEach(el => { if (el !== rowEl) el.classList.remove('hover'); });
+    rowEl?.classList.add('hover');
     const focusedName = APPS[focusedCard].name;
     const gestureLabel =
       expandActive ? `${expandGesture.direction < 0 ? 'SHRINKING' : 'EXPANDING'} ${Math.round(view.targetScale * 100)}%`
@@ -810,7 +856,10 @@ const gestures = new GestureEngine($('camera'), $('landmarks'), {
         ? `MINIMIZING ${Math.round(fistPull.progress * 100)}% · KEEP PULLING DOWN`
       : fistPull.armedDir === 'up' && fistPull.progress > 0.05
         ? `RESTORING ${Math.round(fistPull.progress * 100)}% · KEEP PULLING UP`
-      : hoverLiveMarker ? `PINCH · ${hoverLiveMarker.name.toUpperCase()}`
+      : dwellLiveProgress > 0
+        ? `HOLD · ${(hoverLiveMarker?.name || dwellLiveKey?.split(':')[1] || '').toUpperCase()} ${Math.round(dwellLiveProgress * 100)}%`
+      : hoverLiveMarker ? `PINCH OR HOLD · ${hoverLiveMarker.name.toUpperCase()}`
+      : nearMarker ? `GLOBE SLOWING · ${nearMarker.name.toUpperCase()}`
       : fistPull.armedDir === 'down' ? 'FIST · PULL DOWN = MINIMIZE'
       : fistPull.armedDir === 'up' ? 'FIST · PULL UP = RESTORE'
       : h.fist && fistArmedAt ? `FIST · OPEN HAND = OPEN ${focusedName.toUpperCase()}`
@@ -838,9 +887,12 @@ const gestures = new GestureEngine($('camera'), $('landmarks'), {
        other buttons clicks; pinch on empty space grabs the hologram. */
     if (h.pinch && !pinchDown && !twoHands && !swipePinchSuppress && now - lastPinchAt > 250 && modeLock.allows('pinch-grab')) {
       lastPinchAt = now;
-      if (hoverLiveMarker) {
-        // Pinch ON a city/ISS marker selects it — never a rotate grab.
-        selectLive(hoverLiveMarker.kind, hoverLiveMarker.name);
+      const pinchMarker = hoverLiveMarker ||
+        (now - lastHoverLiveAt < 700 ? lastHoverLiveMarker : null);
+      if (pinchMarker && !hitEl?.closest('button, .holo-window')) {
+        // Pinch ON/near a city/ISS marker selects it (grace window:
+        // pinch forming shifts the cursor off the moving marker).
+        selectLive(pinchMarker.kind, pinchMarker.name);
         swipePinchSuppress = true;   // held pinch must not rotate after
         modeLock.acquire('pinch-model');
         pinchFrozenScale = view.targetScale; view.scale = pinchFrozenScale;
@@ -932,10 +984,10 @@ const gestures = new GestureEngine($('camera'), $('landmarks'), {
     pinchDown = h.pinch;
     if (!h.pinch) swipePinchSuppress = false;
 
-    /* No dwell-click: a resting fingertip never clicks anything.
-       Pinch confirms. */
+    /* No dwell-click on apps/buttons: pinch confirms there. Dwell
+       ONLY selects globe cities / live rows (moving target). */
     const hover = hitEl?.closest('button');
-    cursorEl.style.setProperty('--dwell', 0);
+    cursorEl.style.setProperty('--dwell', dwellLiveProgress);
 
     /* Pinch grabs the central hologram itself to ROTATE only:
        scale stays frozen exactly as it was (sir's rule). */
@@ -948,8 +1000,11 @@ const gestures = new GestureEngine($('camera'), $('landmarks'), {
        minimal; fist near bottom pulled UP restores it. Cancels the
        fist app-open arm so the pull never opens an app. */
     const pull = fistPull.push(h.palmRaw || h.palm, now,
-      h.fist && !twoHands && !expandActive,
-      dragCard >= 0 || pinchBtn !== null || !!dragWindow || !!dragScrollEl || !!dragWindow || !!dragScrollEl);
+      isFistLike(h) && !twoHands && !expandActive,
+      dragCard >= 0 || pinchBtn !== null || !!dragWindow || !!dragScrollEl,
+      uiCollapsed ? 'up' : 'down');
+    showFistProgress(isFistLike(h) ? fistPull.armedDir : null,
+                     fistPull.progress);
     if (pull === 'down' && !uiCollapsed) {
       fistArmedAt = 0; fistSince = 0; openConfirmSince = 0;
       modeLock.release('fist'); setCollapsed(true, true);
@@ -1410,7 +1465,19 @@ const fistPull = new FistPullDetector();
 let dragWindow = null, dragScrollEl = null;
 
 let liveRows = [], liveISS = null, selectedLive = null;  // {kind,name}
-let hoverLiveMarker = null;
+let hoverLiveMarker = null, lastHoverLiveMarker = null, lastHoverLiveAt = 0;
+let dwellLiveKey = null, dwellLiveSince = 0, dwellLiveProgress = 0,
+    dwellLiveDoneKey = null;
+function showFistProgress(dir, progress) {
+  const box = $('fist-progress'); if (!box) return;
+  const show = dir && progress > 0.02;
+  box.hidden = !show;
+  if (!show) return;
+  $('fist-progress-label').textContent =
+    `${dir === 'down' ? 'MINIMIZING' : 'RESTORING'} ` +
+    `${Math.round(progress * 100)}% · KEEP PULLING ${dir.toUpperCase()}`;
+  $('fist-progress-bar').style.width = `${progress * 100}%`;
+}
 function globeLive() {
   const i = MODELS.findIndex(m => m.id === 'globe');
   if (!modelCache.has(i)) {
@@ -1451,7 +1518,7 @@ async function refreshLive() {
             `<strong>${c.name}</strong>` +
             (c.temp == null ? '<span class="live-meta">UNREACHABLE</span>'
               : `<span class="live-temp">${c.temp}°</span>` +
-                `<span class="live-meta">${conditionLabel(c.code).toUpperCase()} · ${c.localTime || ''}<br>TAP / PINCH FOR DETAIL</span>`) +
+                `<span class="live-meta">${conditionLabel(c.code).toUpperCase()} · ${c.localTime || ''}<br>HOLD FINGER / PINCH</span>`) +
             `</button>`;
         }).join('');
         if (selectedLive?.kind === 'city') renderLiveDetail();
@@ -1483,6 +1550,7 @@ function showLive(announce = false) {
 function hideLive(announce = false) {
   if (selectedLive) { selectedLive = null; globeLive()?.clearFocus();
     globeLive()?.setSelected(null); }
+  globeLive()?.setHover(null, 0);
   liveVisible = false; $('live-card').hidden = true;
   $('btn-live').classList.remove('active');
   clearInterval(liveTimer);
@@ -1585,7 +1653,7 @@ $('live-detail').addEventListener('click', e => {
     openApp('ISS tracker', 'https://www.n2yo.com/?s=25544');
 });
 /* Which globe marker is under the fingertip right now (screen px)? */
-function markerAt(x, y) {
+function markerAt(x, y, radius = MARKER_PICK_RADIUS) {
   if (!liveVisible || MODELS[currentIndex]?.id !== 'globe' || !current)
     return null;
   const live = globeLive(); if (!live) return null;
@@ -1595,13 +1663,13 @@ function markerAt(x, y) {
     const w = new THREE.Vector3();
     m.obj.getWorldPosition(w);
     const front = w.clone().sub(centre).normalize()
-      .dot(camera.position.clone().sub(centre).normalize()) > 0.15;
+      .dot(camera.position.clone().sub(centre).normalize()) > 0.02;
     const v = w.clone().project(camera);
     return { ...m, front,
       sx: (v.x * 0.5 + 0.5) * innerWidth,
       sy: (-v.y * 0.5 + 0.5) * innerHeight };
   });
-  return pickMarker(pts, x, y, 92);
+  return pickMarker(pts, x, y, radius);
 }
 
 /* Desk: hand keyboard -> Google / YouTube / Maps search. */
