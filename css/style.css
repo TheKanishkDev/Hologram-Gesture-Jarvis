@@ -915,3 +915,29 @@ body.perf-low .data-rail{display:none}
 .app-card .card-status{font-size:8.5px;letter-spacing:.06em;text-transform:none}
 @media (max-width:1500px){.app-card{width:162px}}
 .app-card .card-status{font-size:7.6px;letter-spacing:0}
+
+/* LIVING HUD (2026-12-24): cards lift/tilt toward the fingertip with
+   a travelling sheen; reticle breathes with agent phase. Transform /
+   opacity only; perf-low stills it. */
+#card-ring{perspective:1100px}
+.app-card{transform:translate(-50%,-50%) translate(var(--dx,0px),var(--dy,0px))
+  translate(calc(var(--px,0)*var(--depth,1)*12px),calc(var(--py,0)*var(--depth,1)*8px))
+  translateZ(var(--lift,0px)) rotateY(var(--tilt-y,0deg)) rotateX(var(--tilt-x,0deg));
+  transform-style:preserve-3d}
+.app-card .card-inner{position:relative;transform:translateZ(18px)}
+.app-card::before{content:"";position:absolute;inset:0;border-radius:inherit;
+  background:linear-gradient(115deg,transparent 30%,rgba(255,255,255,.14) 48%,transparent 62%);
+  background-size:260% 100%;background-position:120% 0;pointer-events:none;
+  transition:background-position .7s ease}
+.app-card:hover::before,.app-card.hover::before,.app-card.focused::before{
+  background-position:-40% 0}
+.app-card.focused{border-color:var(--accent)}
+.app-card .card-icon{box-shadow:0 0 18px color-mix(in srgb,var(--accent) 65%,transparent),
+  0 6px 14px rgba(0,0,0,.5)}
+body[data-voice-phase="listening"] #reticle{animation:ret-breathe 1.6s ease-in-out infinite}
+body[data-voice-phase="speaking"] #reticle{animation:ret-breathe .8s ease-in-out infinite}
+body[data-voice-phase="thinking"] #reticle .r1{animation-duration:14s}
+@keyframes ret-breathe{50%{transform:translate(-50%,-50%) scale(1.035);opacity:1}}
+#reticle{transform:translate(-50%,-50%)}
+body.perf-low #reticle{animation:none}
+@media (prefers-reduced-motion:reduce){#reticle{animation:none!important}}
