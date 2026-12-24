@@ -92,7 +92,7 @@ renderer.toneMappingExposure = 1.12;
 /* Living particle field: ~850 motes spring home, part around sir's
    fingertip / pointer, and brighten with the agent's phase. CPU update
    is a flat typed-array loop — no allocation, no layout, no lag. */
-const MOTES = 850;
+const MOTES = 300;
 const moteHome = new Float32Array(MOTES * 3), motePos = new Float32Array(MOTES * 3),
       moteVel = new Float32Array(MOTES * 3);
 {
@@ -852,7 +852,7 @@ let pinchDown = false, lastPinchAt = 0, dwellEl = null, dwellSince = 0,
     prevTwoHand = null, compressing = false,
     fistSince = 0, fistArmedAt = 0, lastFistTriggerAt = 0, expandSuppressUntil = 0,
     openConfirmSince = 0, pinchBtn = null, pinchBtnSince = 0,
-    grabbingModel = false, grabT = 0;
+    grabbingModel = false, grabT = 0, pinchFrozenScale = null;
 const swipeDetector = new SwipeDetector();   // middle-to-side swipe, any shape
 
 const modeLock = new ModeLock();   // ONE tracking at a time (sir's rule)
@@ -879,7 +879,7 @@ const gestures = new GestureEngine($('camera'), $('landmarks'), {
       document.body.classList.remove('expand-tracking');
       hoverCandidate = -1;
       cardEls.forEach(el => { el.classList.remove('hover'); el.style.setProperty('--dwell', 0); });
-      fistSince = 0; modeLock.mode = null;
+      fistSince = 0; modeLock.mode = null; pinchFrozenScale = null;
       if (dragCard >= 0) { cardPhys[dragCard].held = false;
         cardEls[dragCard].classList.remove('dragging'); dragCard = -1; }
       return;
@@ -904,9 +904,12 @@ const gestures = new GestureEngine($('camera'), $('landmarks'), {
        (or another mode owns tracking): a stale candidate anchor from
        before the hands left the camera made their return — closer
        together — read as a deliberate shrink (sir's bug). */
-    if (!twoHands && expandGesture.state !== 'idle' && !expandGesture.active)
+    const anyPinch = hands.some(hand => hand.pinch);
+    if ((!twoHands || anyPinch ||
+         (modeLock.mode && modeLock.mode !== 'expand')) &&
+        expandGesture.state !== 'idle' && !expandGesture.active)
       expandGesture.update({ twoHands: false, now, scale: view.targetScale });
-    if ((twoHands || expandGesture.active) &&
+    if ((twoHands || expandGesture.active) && !anyPinch &&
         (!modeLock.mode || modeLock.mode === 'expand' ||
          modeLock.mode === 'fist')) {
       const r = expandGesture.update({ twoHands, dist: palmDist,
@@ -1032,6 +1035,11 @@ const gestures = new GestureEngine($('camera'), $('landmarks'), {
         pinchBtn = el; pinchBtnSince = now;   // must hold pinch to confirm
         modeLock.acquire('pinch-model');
       } else modeLock.acquire('pinch-model');  // pinch on hologram/empty
+      /* SIR'S RULE: pinch-rotate NEVER zooms. Freeze the exact scale
+         for the whole pinch; zoom/expand stay locked out until the
+         pinch is released (mode lock + anyPinch guard above). */
+      pinchFrozenScale = view.targetScale;
+      view.scale = pinchFrozenScale;
     }
     if (dragCard >= 0) {
       const c = cardPhys[dragCard], home = cardHome(dragCard);
@@ -1047,6 +1055,7 @@ const gestures = new GestureEngine($('camera'), $('landmarks'), {
           else expandCard(dragCard, true);
         }
         dragCard = -1; lastPinchAt = now; modeLock.release('pinch-carry');
+        pinchFrozenScale = null; expandSuppressUntil = now + 900;
       }
     }
     // pinch-drag rotates: smoothed velocity of the filtered cursor, with a
@@ -1062,8 +1071,19 @@ const gestures = new GestureEngine($('camera'), $('landmarks'), {
       if (!h.pinch) pinchBtn = null;
       else if (now - pinchBtnSince >= 220) { pinchBtn.click(); pinchBtn = null; }
     }
+    if (pinchFrozenScale !== null &&
+        (modeLock.mode === 'pinch-model' || modeLock.mode === 'pinch-carry')) {
+      view.targetScale = pinchFrozenScale;
+      view.scale = pinchFrozenScale;
+    }
     prevCursorPx = { x: cursor.tx, y: cursor.ty };
-    if (!h.pinch) modeLock.release('pinch-model');
+    if (!h.pinch && modeLock.mode === 'pinch-model') {
+      modeLock.release('pinch-model');
+      pinchFrozenScale = null;
+      expandSuppressUntil = now + 900;  // release settling != zoom
+      if (expandGesture.state !== 'idle' && !expandGesture.active)
+        expandGesture.update({ twoHands: false, now, scale: view.targetScale });
+    }
     pinchDown = h.pinch;
 
     /* No dwell-click: a resting fingertip never clicks anything.
@@ -1071,10 +1091,10 @@ const gestures = new GestureEngine($('camera'), $('landmarks'), {
     const hover = hitEl?.closest('button');
     cursorEl.style.setProperty('--dwell', 0);
 
-    /* Pinch grabs the central hologram itself: particles open/expand while
-       held, pinch-drag rotates, release lets it settle back. */
-    grabbingModel = (h.pinch && modeLock.mode === 'pinch-model' && expandedCard === null && !hover)
-      || expandActive;
+    /* Pinch grabs the central hologram itself to ROTATE only:
+       scale stays frozen exactly as it was (sir's rule). */
+    grabbingModel = h.pinch && modeLock.mode === 'pinch-model' &&
+      expandedCard === null && !hover;
     cursorEl.classList.toggle('grabbing', grabbingModel);
 
     /* MIDDLE-TO-SIDE swipe switches hologram models (all five).
@@ -1769,13 +1789,14 @@ function frame(now) {
   }
   for (const o of stage.children)
     if (o.userData.spinSpeed) o.rotation.y += o.userData.spinSpeed * dt;
-  view.scale += ((compressing ? 0.55 : view.targetScale) - view.scale) * Math.min(1, dt * 7);
+  if (pinchFrozenScale !== null) view.scale = pinchFrozenScale;
+  else view.scale += ((compressing ? 0.55 : view.targetScale) - view.scale) * Math.min(1, dt * 7);
   grabT += ((grabbingModel ? 1 : 0) - grabT) * Math.min(1, dt * 6);
-  explodeT += ((exploded ? 1 : grabT * 0.65) - explodeT) * Math.min(1, dt * 4);
+  explodeT += ((exploded ? 1 : 0) - explodeT) * Math.min(1, dt * 4);
 
   if (current) {
     current.group.rotation.set(view.rotX, view.rotY, 0);
-    /* Pinch-hold opens the hologram up: particles expand toward sir. */
+    /* Pinch-hold rotates only — never zooms/expands (sir's rule). */
     modelEnter = Math.min(1, modelEnter + dt * 1.7);
     const enterEase = 1 - Math.pow(1 - modelEnter, 3);
     /* Expand has no practical limit (sir's rule): gesture scale grows
@@ -1786,7 +1807,7 @@ function frame(now) {
     const visualScale = view.scale <= 2.6 ? view.scale
       : 2.6 + 1.9 * (1 - Math.exp(-(view.scale - 2.6) / 6));
     current.group.scale.setScalar(
-      visualScale * (1 + grabT * 0.38) * (current.baseScale || 1) *
+      visualScale * (current.baseScale || 1) *
       (0.72 + 0.28 * enterEase));
     current.group.rotation.y += (1 - enterEase) * 0.9;   // sweep-in spin
     current.group.position.y = (current.baseY || 0) + Math.sin(now * 0.0009) * 0.07;
