@@ -15,6 +15,26 @@
 <body>
 <canvas id="scene"></canvas>
 <div id="vignette"></div>
+<!-- Advanced HUD frame: corner brackets, centre reticle, telemetry rails.
+     Decorative layers are pointer-events:none; every readout is real
+     (model / rotation / scale / FPS / render tier / agent / session). -->
+<div id="hud-frame" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+<div id="reticle" aria-hidden="true"><span class="ring r1"></span><span class="ring r2"></span><span class="ring r3"></span><span class="ticks"></span><span class="cross"></span></div>
+<div id="scan-sweep" aria-hidden="true"></div>
+<aside id="telemetry-left" class="telemetry" aria-hidden="true">
+  <div class="tel-head">HOLOGRAM</div>
+  <div class="tel-row"><span>MODEL</span><strong id="tel-model">01/05 · ARC REACTOR</strong></div>
+  <div class="tel-row"><span>ROTATION</span><strong id="tel-rot">0°</strong></div>
+  <div class="tel-row"><span>SCALE</span><strong id="tel-scale">100%</strong></div>
+  <div class="tel-bar"><span id="tel-scale-bar"></span></div>
+</aside>
+<aside id="telemetry-right" class="telemetry" aria-hidden="true">
+  <div class="tel-head">SYSTEM</div>
+  <div class="tel-row"><span>AGENT</span><strong id="tel-agent">OFFLINE</strong></div>
+  <div class="tel-row"><span>RENDER</span><strong id="tel-render">— FPS</strong></div>
+  <div class="tel-row"><span>SESSION</span><strong id="tel-uptime">00:00</strong></div>
+  <div class="tel-bar"><span id="tel-fps-bar"></span></div>
+</aside>
 <div id="cursor" hidden><span id="dwell-ring"></span></div>
 
 <header id="topbar">
@@ -205,6 +225,7 @@
 
 <div id="voice-bar" hidden>
   <span id="listening-chip">● AGENT OFFLINE</span>
+  <span id="voice-wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
   <span id="transcript">Talk to Jarvis on your PC — the hologram shows his state here.</span>
   <span id="intent-chip" hidden></span>
 </div>
