@@ -300,39 +300,54 @@ export const mapCursor = p => ({ x: remap(p.x, 0.14, 0.86), y: remap(p.y, 0.10, 
    counts, so normal hand movement never triggers an action. */
 const HOLD_MS = { pinch: 90, fist: 200, openHand: 200, point: 40 };
 
-/* ANY-SHAPE air swipe decision — pure, so guide behaviour is testable.
-   Sir (2026-12-24): "sirf palm se swipe na ho, haath kisi bhi tareeke
-   se swipe karun toh swipe hona chahiye" — swipe kabhi kaam karta tha
-   kabhi nahi. Root causes: it demanded a confirmed OPEN hand (200ms
-   pose hold + votes + 120ms settle, so a natural fast swipe was over
-   before it ever armed), >=75% open frames, and it measured the
-   One-Euro-FILTERED palm, whose smoothing/deadzone ate fast travel.
-   Now pose is irrelevant — open, half-open, fist, pointing, back of
-   hand all count. Only kinematics decide, on the RAW palm/wrist
-   centroid: enough horizontal travel, swipe velocity, horizontal
-   dominance, and direction efficiency (net travel vs total path, so
-   wiggles never fire). Slow pointing drift fails velocity. Pinch-drag
-   / two-hand expand / mode locks are gated by the caller (detector
-   `blocked`), never by pose. dx>0 = swipe right = next. */
+/* CENTER-START air swipe — sir's exact rule (2026-12-24): a swipe
+   counts ONLY when the hand starts near the MIDDLE of the screen and
+   moves middle -> right (next) or middle -> left (previous). The
+   return stroke back to the middle NEVER counts as the opposite
+   swipe, a movement starting from a side NEVER counts, and there is
+   no swipe unless it is middle-to-side. Any hand shape counts — pose
+   never gates, only where the stroke starts and ends.
+   Coordinates are the mirrored screen frame (palm.x already flipped
+   in classify): x grows toward sir's right, so dx>0 = swipe right.
+   Center zone x 0.38-0.62 arms the detector; crossing a side
+   threshold (x >= 0.70 right, x <= 0.30 left) with enough travel,
+   velocity and horizontal dominance fires exactly once. After
+   firing (or after arriving at a side without firing) the hand must
+   re-enter the center zone and settle there briefly (~200ms, slow)
+   before the next swipe can arm — so the fast return stroke, a
+   side-to-center pass-through, and side-start movements can never
+   fire. Pinch / two-hand expand / mode locks block via `blocked`. */
+export const SWIPE_CENTER_MIN = 0.38, SWIPE_CENTER_MAX = 0.62;
+export const SWIPE_LEFT_MAX = 0.30, SWIPE_RIGHT_MIN = 0.70;
+export const SWIPE_SETTLE_MS = 200;
+const inSwipeCenter = x => x >= SWIPE_CENTER_MIN && x <= SWIPE_CENTER_MAX;
+
+/* Pure middle-to-side decision over an armed trail: the latest point
+   must be past a side threshold and some segment starting INSIDE the
+   center zone must reach it with swipe kinematics. A trail that
+   starts at a side, ends in the center (return stroke), or only
+   wiggles in the middle returns 0. */
 export function swipeDirection(trail, now, opts = {}) {
-  const peakMin = opts.peakMin ?? 0.55, avgMin = opts.avgMin ?? 0.50;
+  const peakMin = opts.peakMin ?? 0.50, avgMin = opts.avgMin ?? 0.40;
   if (!trail || trail.length < 4) return 0;
   const last = trail[trail.length - 1];
   if (now !== undefined && now - last.t > 140) return 0;   // stale trail
-  // Try every segment ending at the latest point: a swipe often starts
-  // after slow positioning movement, so the whole window is the wrong
-  // unit — the fast consistent run inside it is the swipe.
+  const dir = last.x >= SWIPE_RIGHT_MIN ? 1
+    : last.x <= SWIPE_LEFT_MAX ? -1 : 0;
+  if (!dir) return 0;                    // not middle-to-side (yet)
   for (let s = 0; s <= trail.length - 4; s++) {
     const first = trail[s];
+    if (!inSwipeCenter(first.x)) continue;   // stroke must start middle
     const dtMs = last.t - first.t;
-    if (dtMs > 520) continue;
+    if (dtMs > 650) continue;
     if (dtMs < 70) break;
     const dx = last.x - first.x, dy = last.y - first.y;
+    if (Math.sign(dx) !== dir) continue;
     const adx = Math.abs(dx);
-    if (adx < 0.13) continue;
+    if (adx < 0.15) continue;              // real middle-to-side travel
     if (adx < Math.abs(dy) * 1.35) continue;               // mostly horizontal
     const avgVel = adx / dtMs * 1000;                      // frame-widths / s
-    if (!(avgVel >= avgMin || (adx >= 0.28 && avgVel >= avgMin - 0.10))) continue;
+    if (avgVel < avgMin) continue;         // slow traverse is not a swipe
     let path = 0, peakVel = 0;
     for (let i = s + 1; i < trail.length; i++) {
       path += Math.abs(trail[i].x - trail[i - 1].x);
@@ -349,66 +364,104 @@ export function swipeDirection(trail, now, opts = {}) {
     }
     if (path > 0 && adx / path < 0.62) continue;           // wiggle / reversal
     if (peakVel < peakMin) continue;                       // never actually fast
-    return dx > 0 ? 1 : -1;
+    return dir;
   }
   return 0;
 }
 
-/* Stateful swipe detector: cooldown + RETURN-STROKE guard. After a
-   swipe fires, bringing the hand back to centre is itself a fast
-   opposite movement — without this guard it flipped the model straight
-   back, so the swipe looked like it "didn't work". The detector stays
-   disarmed until the hand actually slows (a real pause between
-   swipes) or a generous timeout, and never accumulates trail while
-   disarmed or blocked. One swipe = one change, every time. */
+/* Stateful center-arming swipe detector (sir's rule above).
+   States: awaiting center -> armed (hand in the middle) -> fired /
+   side arrival -> awaiting center with a settle requirement.
+   Arming: first appearance in the center, or a slow entry into the
+   center, arms at once. A fast entry (return stroke, side-to-center
+   pass-through) or any re-entry after a swipe must settle slow in
+   the center for SWIPE_SETTLE_MS before arming, so continuing
+   through the middle to the other side never fires. While armed,
+   leaving the center starts a short completion window: cross the
+   side threshold with swipe kinematics inside it or the stroke is
+   spent (hovering at a side, slow pointing traverse, drifting back
+   to the middle) and the hand must re-center + settle to re-arm. */
 export class SwipeDetector {
   constructor() { this.reset(); }
   reset() {
-    this.trail = []; this.prev = null;
-    this.needSlow = false; this.slowSince = null;
+    this.trail = []; this.hist = [];
+    this.armed = false; this.needSettle = false;
+    this.settleSince = null; this.exitAt = null; this.wasCenter = false;
     this.lastFireAt = -Infinity;
   }
-  /* p = raw palm centroid {x,y}; blocked = pinch / two hands / a mode
-     lock owns tracking (exclusive tracking preserved). pointing raises
-     the velocity bar: a pointing hand legitimately traverses the screen
-     to reach cards, so only a genuinely fast pointing flick swipes —
-     every other shape swipes at the normal bar. Returns -1/0/1. */
+  #disarm(needSettle = true) {
+    this.armed = false; this.needSettle = needSettle;
+    this.settleSince = null; this.exitAt = null; this.trail = [];
+  }
+  /* p = raw palm centroid {x,y} in mirrored screen coords;
+     blocked = pinch / two hands / a mode lock owns tracking
+     (exclusive tracking preserved). pointing raises the velocity
+     bar: a pointing hand legitimately traverses the screen to reach
+     cards, so only a genuinely fast pointing flick from the middle
+     swipes — every other shape swipes at the normal bar.
+     Returns -1/0/1. */
   push(p, now, blocked = false, pointing = false) {
-    let vel = 0;
-    if (this.prev && now > this.prev.t)
-      vel = Math.hypot(p.x - this.prev.x, p.y - this.prev.y) /
-            (now - this.prev.t) * 1000;
-    this.prev = { x: p.x, y: p.y, t: now };
-    if (blocked) { this.trail = []; return 0; }
-    if (this.needSlow) {
-      /* Re-arm only on a SUSTAINED pause (>=180ms slow): at a natural
-         swipe turnaround the hand momentarily slows before the return
-         stroke — that brief dip must not re-arm, or the return flips
-         the model back (caught in ease-in-out simulation). */
-      if (vel < 0.22) {
-        if (this.slowSince === null) this.slowSince = now;
-      } else this.slowSince = null;
-      if ((this.slowSince !== null && now - this.slowSince >= 180) ||
-          now - this.lastFireAt > 1600) {
-        this.needSlow = false; this.slowSince = null;
+    // Smoothed velocity over ~120ms: raw frame-to-frame palm jitter
+    // must not read as movement, and a fast pass through the center
+    // must read as fast even between dropped frames.
+    this.hist.push({ x: p.x, y: p.y, t: now });
+    while (this.hist.length > 2 && now - this.hist[0].t > 120)
+      this.hist.shift();
+    const h0 = this.hist[0];
+    const vel = now > h0.t
+      ? Math.hypot(p.x - h0.x, p.y - h0.y) / (now - h0.t) * 1000 : 0;
+    const center = inSwipeCenter(p.x);
+    if (blocked) { this.#disarm(true); this.wasCenter = center; return 0; }
+
+    if (!this.armed) {
+      this.wasCenter = center;
+      if (!center) { this.settleSince = null; return 0; }
+      /* Fast entry into the middle = return stroke / pass-through:
+         it must settle before it can ever arm. */
+      if (vel >= 0.35) this.needSettle = true;
+      if (!this.needSettle) {
+        this.armed = true;
         this.trail = [{ x: p.x, y: p.y, t: now }];
+        return 0;
       }
+      if (vel < 0.35) {
+        if (this.settleSince === null) this.settleSince = now;
+        if (now - this.settleSince >= SWIPE_SETTLE_MS) {
+          this.armed = true; this.needSettle = false;
+          this.settleSince = null;
+          this.trail = [{ x: p.x, y: p.y, t: now }];
+        }
+      } else this.settleSince = null;
       return 0;
     }
-    /* No fixed cooldown: needSlow already proves the previous motion
-       ended, and a time gate here ate the trail of a deliberate quick
-       second swipe after a pause (caught in tests). */
+
+    /* Armed: the hand was in the middle. Track the stroke. */
     this.trail.push({ x: p.x, y: p.y, t: now });
-    while (this.trail.length && now - this.trail[0].t > 560)
+    while (this.trail.length && now - this.trail[0].t > 800)
       this.trail.shift();
-    const dir = swipeDirection(this.trail, now,
-      pointing ? { peakMin: 0.85, avgMin: 0.65 } : {});
-    if (dir !== 0) {
-      this.trail = [];
-      this.needSlow = true;
-      this.lastFireAt = now;
+    if (center) {
+      if (!this.wasCenter) {
+        /* Drifted out of the middle and back without swiping: that
+           excursion is spent — re-center + settle before re-arming,
+           so a reversal through the middle never fires. */
+        this.#disarm(true); this.wasCenter = true; return 0;
+      }
+      this.exitAt = null;
+      return 0;
     }
-    return dir;
+    this.wasCenter = false;
+    if (this.exitAt === null) this.exitAt = now;
+    const dir = swipeDirection(this.trail, now,
+      pointing ? { peakMin: 0.85, avgMin: 0.60 } : {});
+    if (dir !== 0) {
+      this.#disarm(true);          // return stroke can never flip back
+      this.lastFireAt = now;
+      return dir;
+    }
+    /* Stroke spent: outside the middle too long without a valid
+       middle-to-side crossing (side hover / slow traverse). */
+    if (now - this.exitAt > 650) this.#disarm(true);
+    return 0;
   }
 }
 
