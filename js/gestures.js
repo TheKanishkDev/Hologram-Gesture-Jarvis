@@ -541,31 +541,48 @@ class GestureState {
   reset() { this.state = 'point'; this.candidate = null; this.votes = []; this.settleUntil = 0; }
 }
 
-/* Fist pull: fist formed near the TOP and pulled DOWN collapses the
-   UI to minimal; fist near the BOTTOM pulled UP restores it.
-   Deliberate vertical travel only — a fist held still (freeze/arm)
-   or drifting sideways never fires. Returns 'down' | 'up' | null. */
+/* Fist pull: fist formed in the TOP HALF and pulled DOWN collapses
+   the UI to minimal; fist in the BOTTOM HALF pulled UP restores it.
+   Sir's camera reality (2026-12-24): his fist at the "top" of frame
+   reads y~0.3-0.45, a natural pull travels ~0.2 of frame height, and
+   fist detection drops for a frame or two mid-pull — the old gates
+   (top quarter, 0.34 travel, instant reset on one non-fist frame)
+   never fired for him. Now: any top/bottom-half start, 0.18 travel,
+   300ms dropout grace, generous sideways tolerance. A fist held
+   still (freeze/arm) still never fires — travel is required. */
 export class FistPullDetector {
   constructor() { this.reset(); }
-  reset() { this.anchor = null; this.lastFireAt = -Infinity; }
+  reset() { this.anchor = null; this.lastFireAt = -Infinity; this.progress = 0; }
   push(p, now, isFist, blocked = false) {
-    if (!isFist || blocked) { this.anchor = null; return null; }
-    if (!this.anchor) {
-      // only arm at an edge: top quarter (pull down) / bottom (up)
-      if (p.y <= 0.28) this.anchor = { x: p.x, y: p.y, t: now, dir: 'down' };
-      else if (p.y >= 0.72) this.anchor = { x: p.x, y: p.y, t: now, dir: 'up' };
+    if (blocked) { this.anchor = null; this.progress = 0; return null; }
+    if (!isFist) {
+      // dropout grace: keep the anchor briefly, fist often flickers
+      if (this.anchor && now - this.anchor.lastFistAt > 300) {
+        this.anchor = null; this.progress = 0;
+      }
       return null;
     }
-    const a = this.anchor, dy = p.y - a.y, dx = Math.abs(p.x - a.x);
-    if (now - a.t > 1600) { this.anchor = null; return null; }
+    if (!this.anchor) {
+      // arm anywhere in the half the pull starts from; direction is
+      // decided by which half — exactly midline arms down (minimize
+      // is the primary action; restore starts clearly low).
+      this.anchor = { x: p.x, y: p.y, t: now, lastFistAt: now,
+                      dir: p.y <= 0.52 ? 'down' : 'up' };
+      this.progress = 0;
+      return null;
+    }
+    const a = this.anchor; a.lastFistAt = now;
+    const dy = p.y - a.y, dx = Math.abs(p.x - a.x);
+    if (now - a.t > 2500) { this.anchor = null; this.progress = 0; return null; }
     const travel = a.dir === 'down' ? dy : -dy;
-    if (travel >= 0.34 && dx <= Math.max(0.16, travel * 0.6) &&
-        now - this.lastFireAt > 1200) {
-      this.lastFireAt = now; this.anchor = null;
+    this.progress = Math.max(0, Math.min(1, travel / 0.18));
+    if (travel >= 0.18 && dx <= Math.max(0.28, travel * 1.1) &&
+        now - this.lastFireAt > 900) {
+      this.lastFireAt = now; this.anchor = null; this.progress = 0;
       return a.dir;
     }
-    // moved the wrong way decisively: re-anchor check next frame
-    if (travel < -0.12) this.anchor = null;
+    // moved decisively the wrong way: drop, re-arm from new spot
+    if (travel < -0.14) { this.anchor = null; this.progress = 0; }
     return null;
   }
   get armedDir() { return this.anchor?.dir || null; }

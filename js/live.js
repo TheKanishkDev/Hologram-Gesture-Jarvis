@@ -57,8 +57,8 @@ export function weatherCitiesUrl(cities = CITIES) {
   const lat = cities.map(c => c.lat).join(',');
   const lon = cities.map(c => c.lon).join(',');
   return `https://api.open-meteo.com/v1/forecast?latitude=${lat}` +
-    `&longitude=${lon}&current=temperature_2m,weather_code,` +
-    `relative_humidity_2m,wind_speed_10m&timezone=auto`;
+    `&longitude=${lon}&current=temperature_2m,apparent_temperature,` +
+    `weather_code,is_day,relative_humidity_2m,wind_speed_10m&timezone=auto`;
 }
 
 /* Open-Meteo returns an array for multi-location, object for single. */
@@ -67,8 +67,12 @@ export function parseCityWeather(json, cities = CITIES) {
   return cities.map((c, i) => {
     const cur = rows[i]?.current;
     return cur ? { ...c, temp: Math.round(cur.temperature_2m),
-      code: cur.weather_code, humidity: Math.round(cur.relative_humidity_2m),
-      wind: Math.round(cur.wind_speed_10m) }
+      feels: Math.round(cur.apparent_temperature ?? cur.temperature_2m),
+      code: cur.weather_code, isDay: cur.is_day !== 0,
+      humidity: Math.round(cur.relative_humidity_2m),
+      wind: Math.round(cur.wind_speed_10m),
+      localTime: (cur.time || '').slice(11, 16),
+      timezone: rows[i]?.timezone || '' }
       : { ...c, temp: null, code: null };
   });
 }
@@ -114,4 +118,31 @@ export function typeKey(query, key) {
    page and pull). Returns new scrollTop, clamped. */
 export function dragScroll(startScroll, startY, nowY, maxScroll) {
   return Math.max(0, Math.min(maxScroll, startScroll + (startY - nowY)));
+}
+
+/* WMO weather code -> plain English condition. */
+export function conditionLabel(code) {
+  if (code == null) return 'Unknown';
+  if (code === 0) return 'Clear sky';
+  if (code <= 2) return 'Partly cloudy';
+  if (code === 3) return 'Overcast';
+  if (code === 45 || code === 48) return 'Fog';
+  if (code >= 51 && code <= 57) return 'Drizzle';
+  if (code >= 61 && code <= 67) return 'Rain';
+  if (code >= 71 && code <= 77) return 'Snow';
+  if (code >= 80 && code <= 82) return 'Rain showers';
+  if (code >= 95) return 'Thunderstorm';
+  return 'Mixed';
+}
+
+/* Nearest front-facing marker within radius px of (x,y), else null.
+   markers: [{name, sx, sy, front}] in screen pixels. */
+export function pickMarker(markers, x, y, radius = 88) {
+  let best = null, bestD = radius;
+  for (const m of markers) {
+    if (!m.front) continue;
+    const d = Math.hypot(m.sx - x, m.sy - y);
+    if (d < bestD) { bestD = d; best = m; }
+  }
+  return best;
 }

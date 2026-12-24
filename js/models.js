@@ -240,7 +240,8 @@ function earthGlobe() {
       transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.BackSide }));
   g.add(atmo);
   glowSprite(g, 0, 0, -0.4, 3.6, 0x1d6f9e, 0.08, pulse);
-  spin.push({ o: planet, axis: 'y', speed: 0.10 });
+  const planetSpin = { o: planet, axis: 'y', speed: 0.10 };
+  spin.push(planetSpin);
   // data arcs with travelling pulses
   for (let i = 0; i < 8; i++) {
     const a = new THREE.Vector3().randomDirection().multiplyScalar(R*1.01);
@@ -280,6 +281,7 @@ function earthGlobe() {
       depthWrite: false }));
     sp.scale.set(scale, scale / 4, 1); return sp;
   };
+  const cityMarkers = [];
   CITIES.forEach(city => {
     const v = latLonToVec3(city.lat, city.lon, R * 1.02);
     const dot = new THREE.Mesh(new THREE.SphereGeometry(0.022, 10, 8),
@@ -292,6 +294,8 @@ function earthGlobe() {
     const lb = label(city.name, '#ffd166', 0.62);
     const lv = latLonToVec3(city.lat, city.lon, R * 1.16);
     lb.position.set(lv.x, lv.y, lv.z); planet.add(lb);
+    cityMarkers.push({ kind: 'city', name: city.name, lat: city.lat,
+      lon: city.lon, obj: dot, ring, label: lb });
   });
   // terminator: night hemisphere dimmed, dawn/dusk rim warm
   const termMat = new THREE.ShaderMaterial({
@@ -322,7 +326,49 @@ function earthGlobe() {
   const issLabel = label('ISS · LIVE', '#bfeaf5', 0.7);
   issLabel.position.y = 0.16; iss.add(issLabel);
   iss.visible = false;
+  let focusTarget = null;   // {rotY, rotX} while a city/ISS is selected
   const live = {
+    markers() {
+      const out = [...cityMarkers];
+      if (iss.visible) out.push({ kind: 'iss', name: 'ISS', obj: iss,
+        ring: null, label: issLabel });
+      return out;
+    },
+    /* Rotate the planet so lat/lon faces sir and hold it there
+       (auto-spin pauses) until clearFocus() resumes the revolve. */
+    focus(lat, lon) {
+      planetSpin.speed = 0;
+      const wantY = -lon * Math.PI / 180;
+      const cur = planet.rotation.y;
+      const wrapped = cur + Math.atan2(Math.sin(wantY - cur),
+                                       Math.cos(wantY - cur));
+      focusTarget = { rotY: wrapped,
+        rotX: Math.max(-0.85, Math.min(0.85, lat * Math.PI / 180)) };
+    },
+    clearFocus() { focusTarget = null; planetSpin.speed = 0.10; },
+    get focused() { return focusTarget !== null; },
+    setSelected(name) {
+      for (const m of cityMarkers) {
+        const on = m.name === name;
+        m.ring.scale.setScalar(on ? 2.1 : 1);
+        m.obj.scale.setScalar(on ? 1.9 : 1);
+        m.label.material.opacity = on ? 1 : 0.75;
+        m.label.scale.set(on ? 0.85 : 0.62, (on ? 0.85 : 0.62) / 4, 1);
+      }
+      iss.scale.setScalar(name === 'ISS' ? 1.6 : 1);
+    },
+    setHover(name) {
+      for (const m of cityMarkers)
+        if (m.ring.scale.x < 2) m.ring.scale.setScalar(m.name === name ? 1.6 : 1);
+    },
+    tick(dt) {
+      const k = Math.min(1, dt * 3.2);
+      if (focusTarget) {
+        planet.rotation.y += (focusTarget.rotY - planet.rotation.y) * k;
+        planet.rotation.x += (focusTarget.rotX - planet.rotation.x) * k;
+      } else if (planet.rotation.x !== 0)
+        planet.rotation.x += (0 - planet.rotation.x) * k;
+    },
     setSun(lat, lon) {
       const v = latLonToVec3(lat, lon, 1);
       termMat.uniforms.sunDir.value.set(v.x, v.y, v.z);
