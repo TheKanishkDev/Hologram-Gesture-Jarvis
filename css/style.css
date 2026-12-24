@@ -971,3 +971,68 @@ body.model-expanded .app-card.opening .card-inner{animation:card-opening-flat .6
   .app-card.opening .card-inner,body.model-expanded .app-card.opening .card-inner{animation:none}
   #app-transition,#app-transition .at-icon,#app-transition .at-name,
   #app-transition .at-sub,#app-transition .at-bar span{transition:none}}
+
+/* ===== LIVE GLOBE + DESK + COLLAPSE (sir, 2026-12-24) ===== */
+.holo-window{position:fixed;z-index:12;color:var(--ink);border-radius:14px;
+  padding:0;overflow:hidden;width:min(380px,92vw);
+  background:linear-gradient(155deg,rgba(10,22,32,.94),rgba(4,10,16,.96));
+  border:1px solid rgba(127,212,234,.45);
+  box-shadow:0 24px 70px rgba(0,0,0,.65),0 0 40px rgba(63,169,207,.22);
+  animation:music-in .55s cubic-bezier(.16,1.05,.3,1) both}
+#live-card{right:22px;top:120px}
+#desk-card{left:50%;bottom:118px;transform:translateX(-50%);width:min(620px,96vw)}
+.win-head{display:flex;align-items:center;gap:9px;padding:12px 14px;cursor:grab;
+  font-size:11.5px;letter-spacing:.24em;color:#bfeaf5;
+  border-bottom:1px solid rgba(127,212,234,.25);user-select:none;touch-action:none}
+.win-head:active{cursor:grabbing}
+.win-head span:first-child{flex:1}
+.win-head button{padding:4px 10px;font-size:11px;border-radius:6px}
+.win-sub{font-size:9.5px;color:var(--muted);letter-spacing:.14em}
+.scroll-body{max-height:min(58vh,560px);overflow-y:auto;padding:14px 16px;
+  scrollbar-width:thin;scrollbar-color:rgba(127,212,234,.5) transparent}
+.live-sec{font-size:9.5px;letter-spacing:.32em;color:#7fd4ea;margin:14px 0 8px}
+.live-sec:first-child{margin-top:0}
+.live-big{font-size:17px;font-weight:300;color:#fff;line-height:1.45;
+  font-variant-numeric:tabular-nums}
+.live-row{display:flex;align-items:center;gap:10px;padding:9px 11px;margin-bottom:7px;
+  border-radius:9px;background:rgba(127,212,234,.06);
+  border:1px solid rgba(127,212,234,.20);font-size:13px}
+.live-row strong{flex:1;font-weight:500;letter-spacing:.06em;color:#fff}
+.live-row .live-temp{font-size:17px;color:var(--gold);font-variant-numeric:tabular-nums}
+.live-row .live-meta{font-size:10px;color:var(--muted);letter-spacing:.1em;text-align:right}
+.live-dot{flex:none;width:9px;height:9px;border-radius:50%}
+.live-dot.day{background:#ffd166;box-shadow:0 0 12px rgba(255,209,102,.95)}
+.live-dot.night{background:#3fa9cf;box-shadow:0 0 10px rgba(63,169,207,.8)}
+#desk-query{margin:14px 16px 10px;padding:14px 16px;border-radius:10px;min-height:54px;
+  background:rgba(127,212,234,.07);border:1px solid rgba(127,212,234,.35);
+  font-size:20px;font-weight:300;letter-spacing:.06em;color:#fff;word-break:break-word}
+#desk-query.empty{color:var(--muted);font-size:15px}
+#desk-keys{display:grid;gap:7px;padding:0 16px}
+.desk-row{display:flex;gap:7px;justify-content:center}
+.desk-row button{flex:1;min-height:46px;padding:8px 0;font-size:15px;border-radius:8px}
+#desk-actions{display:flex;gap:8px;flex-wrap:wrap;padding:12px 16px 4px}
+#desk-actions button{flex:1;min-height:48px;font-size:12px}
+#desk-card .util-note{padding:0 16px 14px}
+body.model-expanded #live-card,body.model-expanded #desk-card{
+  opacity:0;pointer-events:none}
+/* collapsed: everything leaves, hologram + minimal pill remain */
+#collapsed-pill{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);
+  z-index:20;padding:13px 24px;border-radius:999px;font-size:11px;
+  letter-spacing:.22em;color:#bfeaf5;background:rgba(6,16,24,.88);
+  border:1px solid rgba(127,212,234,.55);
+  box-shadow:0 14px 44px rgba(0,0,0,.6),0 0 30px rgba(63,169,207,.30);
+  animation:music-in .5s cubic-bezier(.16,1.05,.3,1) both;white-space:nowrap}
+body.ui-collapsed #topbar,body.ui-collapsed #dock,body.ui-collapsed #card-ring,
+body.ui-collapsed .telemetry,body.ui-collapsed .data-rail,
+body.ui-collapsed #gesture-guide,body.ui-collapsed #systems,
+body.ui-collapsed #model-info,body.ui-collapsed #announce-bar,
+body.ui-collapsed #camera-box,body.ui-collapsed #weather-card,
+body.ui-collapsed #music-card,body.ui-collapsed #timer-card,
+body.ui-collapsed #notes-stack,body.ui-collapsed #status-card,
+body.ui-collapsed #live-card,body.ui-collapsed #desk-card,
+body.ui-collapsed #card-expanded,body.ui-collapsed #hud-frame,
+body.ui-collapsed #reticle,body.ui-collapsed #scan-sweep{
+  opacity:0!important;pointer-events:none!important;
+  transition:opacity .45s ease}
+@media (max-width:900px){#live-card{right:12px;top:96px}
+  #collapsed-pill{font-size:9px;padding:11px 14px;max-width:94vw;white-space:normal;text-align:center}}
