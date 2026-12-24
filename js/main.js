@@ -905,6 +905,10 @@ const gestures = new GestureEngine($('camera'), $('landmarks'), {
        before the hands left the camera made their return — closer
        together — read as a deliberate shrink (sir's bug). */
     const anyPinch = hands.some(hand => hand.pinch);
+    if (twoHands && !anyPinch &&
+        (modeLock.mode === 'pinch-model' || modeLock.mode === 'pinch-carry')) {
+      modeLock.mode = null; pinchFrozenScale = null;  // stale pinch lock
+    }
     if ((!twoHands || anyPinch ||
          (modeLock.mode && modeLock.mode !== 'expand')) &&
         expandGesture.state !== 'idle' && !expandGesture.active)
@@ -917,9 +921,9 @@ const gestures = new GestureEngine($('camera'), $('landmarks'), {
       if (r.event === 'tracking-start') modeLock.acquire('expand');
       if (expandGesture.active) {
         view.targetScale = r.scale;
-        if (!expandMode && view.targetScale >= 1.55) {
+        if (!expandMode && view.targetScale >= 1.35) {
           enterExpand(true, false); sendLocalIntent('expand');
-        } else if (expandMode && view.targetScale <= 1.28) {
+        } else if (expandMode && view.targetScale <= 1.12) {
           exitExpand(true, true);   // shrunk out: HUD back, size kept
           sendLocalIntent('shrink');
           expandSuppressUntil = now + 900;
@@ -1652,8 +1656,8 @@ addEventListener('wheel', e => {
   view.targetScale = THREE.MathUtils.clamp(
     view.targetScale * (e.deltaY < 0 ? 1.08 : 0.93), 0.45, 1e12);
   expandGesture.syncScale(view.targetScale);
-  if (!expandMode && view.targetScale >= 1.55) enterExpand();
-  else if (expandMode && view.targetScale <= 1.28) exitExpand(false, true);
+  if (!expandMode && view.targetScale >= 1.35) enterExpand();
+  else if (expandMode && view.targetScale <= 1.12) exitExpand(false, true);
 }, { passive: true });
 addEventListener('keydown', e => {
   if (e.key === 'Escape') {
@@ -1704,6 +1708,11 @@ if (params.has('mouse')) $('initialize').hidden = true;
 const startCard = APPS.findIndex(a => a.id === params.get('card'));
 if (startCard >= 0) focusCard(startCard);
 if (params.has('expanded')) expandCard(startCard >= 0 ? startCard : focusedCard);
+if (params.has('dragdemo')) { const c = cardPhys[1]; c.x = 260; c.y = 120; c.vx = 500; c.vy = -260; focusCard(1); }     // audit: dragged card
+if (params.has('suit')) selectModel(MODELS.findIndex(m => m.id === 'suit'));
+const modelParam = MODELS.findIndex(m => m.id === params.get('model'));
+if (modelParam >= 0) selectModel(modelParam);
+if (params.has('enter')) modelEnter = 1;
 if (params.has('expand')) enterExpand();   // audit: latched expanded globe, cards inside
 if (params.has('tracking')) {              // audit: two-hand sizing state
   enterExpand(); document.body.classList.add('expand-tracking');
@@ -1711,11 +1720,6 @@ if (params.has('tracking')) {              // audit: two-hand sizing state
   chip.textContent = 'EXPANDING 205% — HANDS APART EXPANDS · TOGETHER SHRINKS · SIZE STAYS';
   $('expand-hint').textContent = 'EXPANDING - PULL HANDS APART TO GROW - TOGETHER TO SHRINK - SIZE STAYS WHEN YOU STOP';
 }
-if (params.has('dragdemo')) { const c = cardPhys[1]; c.x = 260; c.y = 120; c.vx = 500; c.vy = -260; focusCard(1); }     // audit: dragged card
-if (params.has('suit')) selectModel(MODELS.findIndex(m => m.id === 'suit'));
-const modelParam = MODELS.findIndex(m => m.id === params.get('model'));
-if (modelParam >= 0) selectModel(modelParam);
-if (params.has('enter')) modelEnter = 1;
 if (params.has('nostage')) stage.visible = false;
 if (params.has('suitup')) {          // audit: freeze suit-up at ?suitup=<sec>
   startSuitUp();
@@ -1800,12 +1804,12 @@ function frame(now) {
     modelEnter = Math.min(1, modelEnter + dt * 1.7);
     const enterEase = 1 - Math.pow(1 - modelEnter, 3);
     /* Expand has no practical limit (sir's rule): gesture scale grows
-       pass after pass. Rendering soft-compresses past 2.6x — visual size
-       keeps growing with every pass but asymptotes before the model can
-       engulf the camera/clip, and the cards-inside grid stays readable.
+       pass after pass. Past 2.6x growth is logarithmic but UNBOUNDED —
+       keep pulling apart and you go inside the globe, cards inside
+       with you; wireframe stays visible from within.
        The % readout still shows the true gesture scale. */
     const visualScale = view.scale <= 2.6 ? view.scale
-      : 2.6 + 1.9 * (1 - Math.exp(-(view.scale - 2.6) / 6));
+      : 2.6 + 2.4 * Math.log1p(view.scale - 2.6);  // unlimited, inside globe
     current.group.scale.setScalar(
       visualScale * (current.baseScale || 1) *
       (0.72 + 0.28 * enterEase));

@@ -1,20 +1,41 @@
 import * as THREE from 'three';
 
-/* Premium metallic holograms. Solid machined forms first, hologram
-   light second: physical metal, bevelled plates, lathe-turned housings,
-   panel seams and restrained glow. No full-wireframe toy shapes. */
+/* Film holograms: glowing wireframe/energy forms, NOT solid metal.
+   Every form is an additive wireframe mesh over a faint translucent
+   energy fill — cyan/teal body light, gold/coral accents preserved. */
 export const CYAN = 0x7fd4ea, TEAL = 0xbfeaf5, GOLD = 0xd9a441,
              VIOLET = 0x5a7d99, CORAL = 0xc96a4a, BLUE = 0x2e5f7d;
 const STEEL = 0x8fa3ad, GUN = 0x2b343b, DARK = 0x141a1f,
       COPPER = 0xb87333, BRASS = 0xc9973f;
 
 const matCache = new Map();
+/* Map any authored colour to hologram light: neutrals/darks become
+   cyan body-light; saturated accents (gold, red, copper) stay as
+   glowing accents, lifted to film brightness. */
+function holoColor(color) {
+  const c = new THREE.Color(color), hsl = {};
+  c.getHSL(hsl);
+  if (hsl.s < 0.28) return new THREE.Color(CYAN);
+  return new THREE.Color().setHSL(hsl.h, Math.min(1, hsl.s + 0.25), 0.55);
+}
 function metalMat(color, rough = 0.3, metalness = 0.92, emissive = 0.04) {
-  const key = `${color}|${rough}|${metalness}|${emissive}`;
-  if (!matCache.has(key)) matCache.set(key, new THREE.MeshPhysicalMaterial({
-    color, metalness, roughness: rough, clearcoat: 0.55,
-    clearcoatRoughness: 0.28, envMapIntensity: 1.25,
-    emissive: color, emissiveIntensity: emissive }));
+  const key = `wire|${color}`;
+  if (!matCache.has(key)) {
+    const m = new THREE.MeshBasicMaterial({
+      color: holoColor(color), wireframe: true, transparent: true,
+      opacity: 0.16, depthWrite: false,
+      blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
+    m.userData.holo = true;
+    matCache.set(key, m);
+  }
+  return matCache.get(key);
+}
+function fillMat(color) {
+  const key = `fill|${color}`;
+  if (!matCache.has(key)) matCache.set(key, new THREE.MeshBasicMaterial({
+    color: holoColor(color), transparent: true, opacity: 0.025,
+    depthWrite: false, blending: THREE.AdditiveBlending,
+    side: THREE.DoubleSide }));
   return matCache.get(key);
 }
 const glowMat = (color, opacity) => new THREE.MeshBasicMaterial({
@@ -43,7 +64,10 @@ function glowSprite(parent, x, y, z, scale, color = CYAN, opacity = 0.35, pulse 
 }
 function mesh(parent, geo, color, x = 0, y = 0, z = 0, rough = 0.3) {
   const m = new THREE.Mesh(geo, metalMat(color, rough));
-  m.position.set(x, y, z); parent.add(m); return m;
+  m.position.set(x, y, z); parent.add(m);
+  const fill = new THREE.Mesh(geo, fillMat(color));  // energy volume
+  m.add(fill);
+  return m;
 }
 function plate(parent, pts, depth, color, x = 0, y = 0, z = 0, rough = 0.3) {
   const s = new THREE.Shape();
@@ -62,7 +86,7 @@ function tube(parent, pts, color, r = 0.01, opacity = 0.9) {
   parent.add(m); return m;
 }
 function torus(parent, r, tubeR, color, x = 0, y = 0, z = 0, rough = 0.25) {
-  return mesh(parent, new THREE.TorusGeometry(r, tubeR, 12, 96), color, x, y, z, rough);
+  return mesh(parent, new THREE.TorusGeometry(r, tubeR, 8, 64), color, x, y, z, rough);
 }
 function points(parent, positions, color, size = 0.03, opacity = 0.7) {
   const g = new THREE.BufferGeometry();
@@ -116,7 +140,7 @@ function arcReactor() {
   // lathe-turned outer housing (front profile)
   const profile = [[0.62,-0.16],[1.02,-0.16],[1.16,-0.06],[1.20,0.08],
     [1.12,0.20],[0.96,0.24],[0.72,0.20],[0.64,0.08]].map(p => new THREE.Vector2(...p));
-  const housing = mesh(g, new THREE.LatheGeometry(profile, 72), 0x5d6d78, 0, 0, 0, 0.3);
+  const housing = mesh(g, new THREE.LatheGeometry(profile, 48), 0x5d6d78, 0, 0, 0, 0.3);
   housing.rotation.x = Math.PI / 2;
   torus(g, 1.18, 0.035, BRASS, 0, 0, 0.10, 0.22);
   torus(g, 0.66, 0.028, GUN, 0, 0, 0.16, 0.35);
@@ -179,7 +203,7 @@ function arcReactor() {
 function earthGlobe() {
   const g = new THREE.Group(), spin = [], pulse = [], R = 1.55;
   const planet = new THREE.Group(); g.add(planet);
-  mesh(planet, new THREE.SphereGeometry(R, 64, 44), 0x10344d, 0, 0, 0, 0.42);
+  mesh(planet, new THREE.SphereGeometry(R, 36, 24), 0x10344d, 0, 0, 0, 0.42);
   // continent masses: clustered raised points + gold city lights
   const rnd = seeded(777), land = [], cities = [];
   const blobs = Array.from({length: 14}, () => [rnd()*Math.PI*2, Math.acos(2*rnd()-1), 0.35+rnd()*0.5]);
