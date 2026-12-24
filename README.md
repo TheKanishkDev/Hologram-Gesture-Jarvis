@@ -141,3 +141,17 @@ Built for Kanishka Gupta.
   BACK, SUIT UP, MUSIC, EXPLODE, TIMER with 1/5/10/25m chips, NOTES
   with a pinch hand-keyboard, STATUS) — point + pinch-hold, no
   mouse or voice required.
+
+
+## Clean cinematic UI + free-form voice (2026-12-24)
+One slim dock (hologram tabs + suit/music/timer/notes/status/weather/
+human + ⋯ menu for gestures/voice/explode/back/reset/fullscreen/guide/
+info/help). Systems, model info and gesture guide are on-demand only.
+Small orbit cards, hero hologram centre stage, ember-gold glow.
+Voice is free-form: speak naturally in English/Hinglish ("mail khol do",
+"gaana baja do", "mausam batao", "suit pehna do") — local semantic
+matching acts instantly, AI intent extraction (free Pollinations,
+allow-list validated) handles the rest, transcript + understood-intent
+chip show what Jarvis heard and is doing. Recognition uses alternative
+scoring and interim-settle so Hinglish sentences Chrome never finalizes
+still land.

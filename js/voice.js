@@ -33,6 +33,22 @@ const WORD_FIXES = [
   [/\b(g mail|jee mail)\b/g, 'gmail'],
   [/\b(hue man|hyuman)\b/g, 'human'],
   [/मेल/g, 'mail'],
+  // more Hinglish verbs sir actually uses
+  [/\b(baja do|bajao|baja)\b/g, 'play'],
+  [/\b(sunao|suna do)\b/g, 'play'],
+  [/\b(laga do|lagao)\b/g, 'set'],
+  [/\b(batao|bata do)\b/g, 'tell'],
+  [/\b(hata do|hatao)\b/g, 'close'],
+  [/\b(rok do|roko)\b/g, 'pause'],
+  [/\b(badlo|badal do)\b/g, 'change'],
+  [/\b(le aao|lao)\b/g, 'bring'],
+  [/\b(pehna do|pehen)\b/g, 'suit up'],
+  [/\b(bada karo|bada kar do)\b/g, 'expand'],
+  [/\b(chota karo|chhota karo)\b/g, 'shrink'],
+  [/\b(wapas|peeche jao)\b/g, 'back'],
+  [/बजाओ|सुनाओ/g, 'play'], [/बताओ/g, 'tell'], [/हटाओ/g, 'close'],
+  [/लगाओ/g, 'set'], [/बड़ा करो/g, 'expand'], [/छोटा करो/g, 'shrink'],
+  [/ग्लोब/g, 'globe'], [/मौसम/g, 'weather'],
 ];
 const APP_WORDS = ['chrome', 'gmail', 'mail', 'youtube', 'whatsapp', 'soulsync',
   'quorum', 'github', 'linkedin', 'spotify', 'weather', 'globe', 'human'];
@@ -66,8 +82,26 @@ export function normalizeTranscript(raw) {
 
 import { polishSpeech } from './brain.js';
 
-const STRONG_COMMAND = /\b(open|launch|show|switch to|close|weather|next|previous|explode|assemble|suit up|play music|pause music|next song|full ?screen|reset view|timer|remind me|note this|status)\b/;
+const STRONG_COMMAND = /\b(open|launch|show|switch|close|weather|mausam|next|previous|explode|assemble|suit|play|pause|song|music|full ?screen|reset|timer|remind|note|status|kholo|dikhao|chalao|bajao|sunao|lagao|batao|expand|shrink|human|globe|mail|youtube|whatsapp|spotify|chrome|github|linkedin|soulsync|quorum)\b/;
 const FILLER = /^(uh+|um+|hmm+|ah+|oh+|ha+|the|a|i|you)$/;
+
+/* Chrome's top alternative is often the mishearing. Score every
+   alternative for command/target words; a lower alternative wins
+   ONLY when it clearly looks like a command and the top does not. */
+const SCORE_WORDS = new Set(('open show close play pause next previous ' +
+  'weather mausam timer note status suit human globe mail gmail youtube ' +
+  'whatsapp spotify chrome github linkedin soulsync quorum music song ' +
+  'kholo dikhao chalao bajao sunao lagao batao expand shrink jarvis').split(' '));
+export function pickAlternative(alts) {
+  const list = [...alts].filter(a => a && a.transcript?.trim());
+  if (!list.length) return { transcript: '', confidence: 1 };
+  const score = a => normalizeTranscript(a.transcript).split(' ')
+    .reduce((n, w) => n + (SCORE_WORDS.has(w) ? 2 : 0), 0) +
+    (a.confidence || 0);
+  const top = list[0];
+  const best = [...list].sort((x, y) => score(y) - score(x))[0];
+  return best !== top && score(best) >= score(top) + 2 ? best : top;
+}
 
 export class VoiceEngine {
   constructor({ onTranscript, onCommand, onState, onLevel }) {
@@ -90,6 +124,8 @@ export class VoiceEngine {
     this.muteUntil = 0;          // echo grace after Jarvis finishes speaking
     this.lastCommand = { text: '', at: 0 };
     this.interimTimer = null;
+    this.interimText = '';
+    this.interimAt = 0;
     if (window.speechSynthesis) {
       this.pickVoice();
       speechSynthesis.addEventListener?.('voiceschanged', () => this.pickVoice());
@@ -188,7 +224,7 @@ export class VoiceEngine {
     const cmd = normalizeTranscript(rawText);
     if (!cmd || cmd.length < 2 || FILLER.test(cmd)) return; // noise fragment
     const now = Date.now();
-    if (cmd === this.lastCommand.text && now - this.lastCommand.at < 2000) return;
+    if (cmd === this.lastCommand.text && now - this.lastCommand.at < 3000) return;
     this.lastCommand = { text: cmd, at: now };
     // main.js analyzes intent before acting; confidence travels with it.
     this.onCommand?.(cmd, { confidence });
@@ -213,9 +249,7 @@ export class VoiceEngine {
       let interim = '', final = '', finalConf = 1;
       for (let i = e.resultIndex; i < e.results.length; i++) {
         const res = e.results[i];
-        // ONLY the top alternative. Picking a lower alternative because it
-        // "looks like a command" invented commands sir never said.
-        const best = res[0];
+        const best = pickAlternative(res);
         if (res.isFinal) { final += best.transcript; finalConf = best.confidence || 1; }
         else interim += best.transcript;
       }
@@ -234,13 +268,28 @@ export class VoiceEngine {
       }
       this.onTranscript?.(heard, Boolean(final));
       if (final.trim()) {
-        // LISTEN → ANALYZE → ACT: only a COMPLETE final utterance is ever
-        // delivered. Interim/partial speech never triggers anything —
-        // acting on half a sentence is how wrong actions happened.
-        // Confidence gate: mumbled/background speech never reaches
-        // intent analysis unless it clearly contains a command.
-        if (finalConf < 0.45 && !STRONG_COMMAND.test(normalizeTranscript(final))) return;
+        clearTimeout(this.interimTimer); this.interimText = '';
+        if (finalConf < 0.3 && !STRONG_COMMAND.test(normalizeTranscript(final))) return;
         this.deliver(final, { confidence: finalConf });
+      } else if (interim.trim()) {
+        /* Chrome often never finalizes Hinglish sentences — the words
+           sit in interim forever and Jarvis looks deaf. If the interim
+           text is stable for ~1s, sir has finished: deliver it.
+           Dedupe in deliver() stops a late final double-firing. */
+        const text = interim.trim();
+        if (text !== this.interimText) {
+          this.interimText = text; this.interimAt = Date.now();
+          clearTimeout(this.interimTimer);
+          this.interimTimer = setTimeout(() => {
+            if (this.interimText === text && !this.speaking &&
+                Date.now() >= this.muteUntil &&
+                text.split(/\s+/).length >= 2) {
+              this.interimText = '';
+              this.onTranscript?.(text, true);
+              this.deliver(text, { confidence: 0.75 });
+            }
+          }, 1000);
+        }
       }
     };
     rec.onerror = e => {
@@ -255,14 +304,14 @@ export class VoiceEngine {
       this.onState?.('restarting');
       clearTimeout(this.restartTimer);
       // Near-instant restart; back off only if errors keep repeating.
-      const delay = Math.min(120 * 2 ** Math.min(this.errorStreak, 4), 2000);
+      const delay = Math.min(40 * 2 ** Math.min(this.errorStreak, 4), 900);
       this.restartTimer = setTimeout(() => this.spawn(), delay);
     };
     // Watchdog: if a session dies silently (no end event), revive it.
     clearInterval(this.watchdog);
     this.watchdog = setInterval(() => {
       if (this.wantListening && this.recognition === rec &&
-          Date.now() - lastAlive > 25000) {
+          Date.now() - lastAlive > 12000) {
         try { rec.stop(); } catch { this.spawn(); }
       }
     }, 5000);
@@ -323,6 +372,6 @@ export class VoiceEngine {
     if (token !== this.speakToken) return;
     this.speaking = false;
     this.currentSpeech = '';
-    this.muteUntil = Date.now() + 700; // echo grace, then listen to sir again
+    this.muteUntil = Date.now() + 350; // echo grace, then listen to sir again
   }
 }

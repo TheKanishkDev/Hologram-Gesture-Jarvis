@@ -32,7 +32,7 @@
   </div>
 </header>
 
-<aside class="panel side" id="systems">
+<aside class="panel side" id="systems" hidden>
   <h2>SYSTEMS</h2>
   <dl>
     <div><dt>Camera / gestures</dt><dd id="sys-camera">STANDBY</dd></div>
@@ -61,7 +61,7 @@
   </div>
 </section>
 
-<aside class="panel side" id="model-info">
+<aside class="panel side" id="model-info" hidden>
   <h2>HOLOGRAM</h2>
   <div id="model-name">ARC REACTOR</div>
   <div id="model-sub">—</div>
@@ -73,7 +73,7 @@
 </aside>
 
 
-<aside class="panel" id="gesture-guide" aria-label="Gesture guide">
+<aside class="panel" id="gesture-guide" aria-label="Gesture guide" hidden>
   <div id="guide-head"><h2>GESTURE GUIDE</h2>
     <button id="guide-toggle" type="button" aria-label="Collapse guide">—</button></div>
   <ul id="guide-rows">
@@ -88,7 +88,7 @@
     <li><span class="g-icon">↔</span><div><strong>OPEN-HAND SWIPE</strong>
       <p>Swipe right = next hologram, left = previous. One swipe, one change. Card open? Swipe closes it.</p></div></li>
     <li><span class="g-icon">🎙</span><div><strong>VOICE</strong>
-      <p>“Switch to human” · “show me the weather” · “open mail” · “close”. Listens fully, then acts; unsure = asks first.</p></div></li>
+      <p>Speak naturally, English or Hinglish — “mail khol do”, “gaana baja do”, “mausam batao”. Jarvis understands and acts.</p></div></li>
     <li><span class="g-icon">⬢</span><div><strong>SUIT UP</strong>
       <p>“Jarvis, suit up” or pinch-hold SUIT UP — armour flies in, assembles, reactor ignites. “Explode suit” / “assemble”.</p></div></li>
     <li><span class="g-icon">♫</span><div><strong>MUSIC</strong>
@@ -204,6 +204,7 @@
 <div id="voice-bar" hidden>
   <span id="listening-chip">● LISTENING</span>
   <span id="transcript">Say “Jarvis, show the globe”…</span>
+  <span id="intent-chip" hidden></span>
 </div>
 
 <figure id="camera-box" hidden>
@@ -212,27 +213,31 @@
   <figcaption id="camera-caption">HAND TRACKING · CLICK TO SHRINK</figcaption>
 </figure>
 
-<nav id="dock">
-  <div id="model-tabs" role="tablist"></div>
-  <div id="feature-dock" aria-label="Hand controls — point and pinch-hold">
-    <button id="btn-prev" type="button" title="Previous hologram">‹ PREV</button>
-    <button id="btn-next" type="button" title="Next hologram">NEXT ›</button>
-    <button id="btn-weather" type="button" title="Weather card">☀ WEATHER</button>
-    <button id="btn-human" type="button" title="Human avatar / back to HUD">◉ HUMAN</button>
-    <button id="btn-back" type="button" title="Close / back">↩ BACK</button>
-  </div>
-  <div id="toolbar">
+<nav id="dock" aria-label="Jarvis controls — point and pinch-hold, or speak">
+  <div id="dock-menu" hidden>
     <button id="btn-gestures" type="button">◎ GESTURES</button>
     <button id="btn-voice" type="button">🎙 VOICE</button>
+    <button id="btn-explode" type="button">✦ EXPLODE</button>
+    <button id="btn-back" type="button">↩ BACK</button>
+    <button id="btn-reset" type="button">⟳ RESET</button>
+    <button id="btn-fullscreen" type="button">⛶ FULLSCREEN</button>
+    <button id="btn-guide" type="button">☝ GUIDE</button>
+    <button id="btn-info" type="button">ⓘ INFO</button>
+    <button id="btn-help" type="button">? HELP</button>
+  </div>
+  <div id="dock-row">
+    <button id="btn-prev" type="button" title="Previous hologram" aria-label="Previous hologram">‹</button>
+    <div id="model-tabs" role="tablist" aria-label="Holograms"></div>
+    <button id="btn-next" type="button" title="Next hologram" aria-label="Next hologram">›</button>
+    <span class="dock-sep" aria-hidden="true"></span>
     <button id="btn-suit-up" type="button">⬢ SUIT UP</button>
     <button id="btn-music" type="button">♫ MUSIC</button>
     <button id="btn-timer" type="button">⏱ TIMER</button>
     <button id="btn-notes" type="button">✎ NOTES</button>
     <button id="btn-status" type="button">⬢ STATUS</button>
-    <button id="btn-explode" type="button">✦ EXPLODE</button>
-    <button id="btn-reset" type="button">⟳ RESET VIEW</button>
-    <button id="btn-fullscreen" type="button">⛶ FULLSCREEN</button>
-    <button id="btn-help" type="button">? HELP</button>
+    <button id="btn-weather" type="button">☀ WEATHER</button>
+    <button id="btn-human" type="button">◉ HUMAN</button>
+    <button id="btn-more" type="button" aria-label="More controls">⋯</button>
   </div>
 </nav>
 

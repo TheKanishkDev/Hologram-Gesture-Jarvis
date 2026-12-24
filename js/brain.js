@@ -159,3 +159,75 @@ export async function converse(cmd, history = [], recentReplies = []) {
       recentReplies[recentReplies.length - 1] || '');
   }
 }
+
+/* Free-form AI intent extraction: sir speaks naturally; when local
+   semantic matching finds no clear action but the utterance sounds
+   like a request, the free brain maps it to ONE allowed action as
+   strict JSON. Validated against the allow-list — the model can
+   never invent an action outside it. Returns null on any failure
+   (offline/slow/garbage) so local conversation takes over. */
+export const AI_ACTIONS = ['open-app','model','weather','close-weather',
+  'expand','back','close','next','previous','explode','suit-up',
+  'explode-suit','assemble-suit','music-play','music-pause','music-next',
+  'music-show','music-hide','timer-set','timer-cancel','note-add',
+  'notes-show','notes-clear','status-show','fullscreen','reset',
+  'time','date','help','converse'];
+export function parseAiIntent(rawText, { apps = [], models = [] } = {}) {
+  try {
+    const m = String(rawText || '').match(/\{[\s\S]*\}/);
+    if (!m) return null;
+    const j = JSON.parse(m[0]);
+    if (!AI_ACTIONS.includes(j.action)) return null;
+    const out = { kind: j.action, clear: true, viaAi: true };
+    if (j.action === 'open-app') {
+      const i = apps.findIndex(a =>
+        a.name.toLowerCase() === String(j.target || '').toLowerCase() ||
+        a.id === String(j.target || '').toLowerCase());
+      if (i < 0) return null;
+      out.target = i; out.confirmLabel = `open ${apps[i].name}`;
+    }
+    if (j.action === 'model') {
+      const t = String(j.target || '').toLowerCase();
+      const i = models.findIndex(md => md.id === t ||
+        md.name.toLowerCase() === t);
+      if (i < 0) return null;
+      out.target = i; out.confirmLabel = `show the ${models[i].name.toLowerCase()}`;
+    }
+    if (j.action === 'timer-set') {
+      const sec = Math.round(Number(j.seconds));
+      if (!sec || sec < 5 || sec > 43200) return null;
+      out.seconds = sec; out.label = j.label || null;
+    }
+    if (j.action === 'note-add') {
+      if (!j.text || !String(j.text).trim()) return null;
+      out.text = String(j.text).trim().slice(0, 240);
+    }
+    if (typeof j.reply === 'string' && j.reply.trim())
+      out.reply = polishSpeech(j.reply);
+    return out;
+  } catch { return null; }
+}
+export async function extractIntent(cmd, { apps = [], models = [], history = [] } = {}) {
+  const prompt =
+    'You are Jarvis intent parser. The user speaks English/Hinglish naturally. ' +
+    'Map his utterance to ONE action. Reply ONLY with JSON, no other text: ' +
+    '{"action":"...","target":"...","seconds":0,"text":"...","reply":"short spoken reply"}\n' +
+    `Actions: ${AI_ACTIONS.join(', ')}.\n` +
+    `Apps (target for open-app): ${apps.map(a => a.name).join(', ')}.\n` +
+    `Holograms (target id for model): ${models.map(m => m.id).join(', ')}.\n` +
+    'timer-set needs seconds. note-add needs text. If he is just talking/' +
+    'asking a question, action=converse and reply answers it in 1-2 short ' +
+    'crisp sentences, calm British butler, "sir" at most once. ' +
+    'If unsure between action and talk, choose converse.\n' +
+    (history.length ? 'Recent: ' + history.slice(-4).join(' | ') + '\n' : '') +
+    `Utterance: "${cmd}"\nJSON:`;
+  try {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 6500);
+    const r = await fetch('https://text.pollinations.ai/' +
+      encodeURIComponent(prompt), { signal: ctrl.signal });
+    clearTimeout(timer);
+    if (!r.ok) return null;
+    return parseAiIntent(await r.text(), { apps, models });
+  } catch { return null; }
+}
