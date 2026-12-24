@@ -72,13 +72,15 @@ camera/mic work). Opening via `file://` will NOT get camera/mic.
   (cumulative), together shrinks from there. Past the threshold the HUD
   sweeps away (clean screen) and app cards move INSIDE the hologram
   (3x3 orbit), pinch opens the proper app directly. Shrinking below the
-  threshold, voice "shrink/back", open-hand swipe, or Esc exits
+  threshold, voice "shrink/back", any-shape swipe, or Esc exits
 - MediaPipe Hands gestures: fingertip cursor, pinch focus/click, pinch
   the hologram itself to grab it (particles open while held, pinch-drag
   rotates, release settles), two-hand expand/shrink (apart grows, together shrinks, size held between passes), pinch-hold button confirm (no dwell-click),
-  fist-freeze→open-hand proper app launch, open-hand swipe left/right in the air to
-  switch holograms (all six; card/weather open → swipe closes that
-  instead; pointing/pinch never triggers), visible gesture chip
+  fist-freeze→open-hand proper app launch, any-shape swipe (open/half/fist/
+  pointing/back-of-hand — raw palm-centroid velocity+travel, return-stroke
+  guard) left/right in the air to switch holograms (all six; card/weather
+  open → swipe closes that instead; slow pointing never triggers, pinch and
+  two-hand expand block it while they own tracking), visible gesture chip
 - Voice commands (webkitSpeechRecognition, continuous + auto-restart,
   LISTENING chip, live transcript): "open mail/Chrome/YouTube…",
   "close", "open app", model switching, "show me the weather",
