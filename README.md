@@ -101,17 +101,21 @@ camera works). Opening via `file://` will NOT get camera.
   honestly instead of faked. DESK opens a hand keyboard to search
   Google / YouTube / Maps (app-open transition, own tab). Pinch-drag
   a window header to move it; pinch-drag inside a panel to scroll.
-  Interactive: pinch a city marker on the globe (or its panel row) —
+  Interactive: point near a city marker and the globe slows then
+  stops; hold fingertip there (dwell), pinch (huge pick radius +
+  grace), or hold on its big panel row —
   the planet rotates that city to face you, the revolve holds, and a
   detail panel shows real temp/condition/feels-like/local time/
   humidity/wind with Open-in-Maps + full-weather buttons. Pinch the
   ISS marker/row to follow the station live (refocuses every refresh).
   RELEASE GLOBE resumes the revolve. Mouse click on a marker works too.
-- Fist pull minimize/restore (2026-12-24, reliability fix same day):
-  fist anywhere in the TOP HALF pulled DOWN a short way (~18% of
-  frame; chip shows MINIMIZING %) collapses the whole UI to a minimal
-  pill (hologram keeps turning); fist in the BOTTOM HALF pulled UP
-  restores. Tolerates fist-detection flicker mid-pull. A fist held
-  still still freezes/arms app-open — travel is required.
+- Fist pull minimize/restore (2026-12-24, forgiving rewrite same
+  day): fist-like hand (forming counts) pulled DOWN ~12% of frame
+  collapses the whole UI to a minimal pill (hologram keeps turning);
+  when collapsed, pulled UP restores. Direction is travel from the
+  highest/lowest point seen, not start half (late fist confirmation
+  past midline was arming the wrong direction). Big MINIMIZING %
+  progress bar. Tolerates flicker/dropped frames mid-pull. A fist
+  held still still freezes/arms app-open — travel is required.
 
 Built for Kanishka Gupta.
