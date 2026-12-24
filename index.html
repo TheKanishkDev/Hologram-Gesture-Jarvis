@@ -132,9 +132,9 @@
     <li><span class="g-icon">⏱</span><div><strong>TIMER · NOTES · STATUS</strong>
       <p>Pinch-hold TIMER / NOTES / STATUS below. Timer chips 1/5/10/25 minutes, notes by hand keyboard.</p></div></li>
     <li><span class="g-icon">⬇</span><div><strong>FIST PULL — MINIMIZE / RESTORE</strong>
-      <p>Make a fist near the TOP of the screen and pull it DOWN — the whole UI collapses to a minimal pill. Fist near the BOTTOM pulled UP restores everything. A fist held still still freezes as before.</p></div></li>
+      <p>Make a fist anywhere in the TOP HALF and pull it DOWN a short way — chip shows MINIMIZING % — the whole UI collapses to a minimal pill. Fist in the BOTTOM HALF pulled UP restores. A fist held still still freezes as before.</p></div></li>
     <li><span class="g-icon">◎</span><div><strong>LIVE GLOBE · DESK</strong>
-      <p>Pinch-hold LIVE — real city weather, ISS position, day/night terminator, SoulSync/Quorum status on the globe. Pinch-hold DESK — type by hand keyboard and search Google / YouTube / Maps. Pinch-drag a window header to move it; pinch-drag inside a panel to scroll it.</p></div></li>
+      <p>Pinch-hold LIVE, then PINCH A CITY MARKER on the globe (or its row) — planet rotates it to you, spin holds, real weather + local time panel opens, with Maps/full-weather buttons. Pinch the ISS marker to track it live. RELEASE GLOBE resumes the revolve. Pinch-hold DESK — type by hand keyboard and search.</p></div></li>
     <li><span class="g-icon">✋</span><div><strong>EVERYTHING BY HAND</strong>
       <p>Point + pinch-hold any big dock button: PREV/NEXT, WEATHER, BACK, SUIT UP, MUSIC, EXPLODE, TIMER, NOTES, STATUS. No mouse needed.</p></div></li>
   </ul>
@@ -246,15 +246,18 @@
     <button id="live-close" type="button" aria-label="Hide live globe">✕</button></div>
   <div class="scroll-body" id="live-body">
     <div class="live-sec">ISS · INTERNATIONAL SPACE STATION</div>
-    <div id="live-iss" class="live-big">Locating…</div>
+    <button type="button" id="live-iss-btn" class="live-iss-btn">
+      <span id="live-iss-text" class="live-big">Locating…</span>
+      <span class="live-meta">PINCH TO TRACK LIVE</span></button>
+    <div id="live-detail" hidden></div>
     <div class="live-sec">CITY WEATHER · LIVE</div>
     <div id="live-cities"></div>
     <div class="live-sec">YOUR SYSTEMS</div>
     <div id="live-systems"></div>
     <div class="live-sec">FLIGHTS</div>
     <p class="util-note" id="live-flights"></p>
-    <p class="util-note">Pinch-drag here to scroll · drag header to move.
-       Globe markers are at true coordinates; the dark side is real night.</p>
+    <p class="util-note">Pinch a city or the ISS — on the globe or in
+       this list — to focus it. Pinch-drag here to scroll.</p>
   </div>
 </section>
 
@@ -375,15 +378,22 @@
         with real response time, refreshed every 30 seconds while
         open.</li>
     <li><strong>Fist pull — minimize / restore</strong> — make a fist
-        near the top of the screen and pull it down: the whole UI
+        anywhere in the top half and pull it down a short way
+        (chip shows MINIMIZING %): the whole UI
         collapses to a minimal pill (the hologram keeps turning).
-        Make a fist near the bottom and pull up to restore everything.
+        Make a fist in the bottom half and pull up to restore everything.
         A fist held still still freezes and arms app-open as before;
         only a deliberate vertical pull collapses.</li>
     <li><strong>Live globe &amp; desk</strong> — pinch-hold LIVE for
         real city weather (Open-Meteo), the real ISS position, the
         true day/night terminator and city markers on the globe, and
-        SoulSync/Quorum health. Pinch-hold DESK to type on a hand
+        SoulSync/Quorum health. Pinch a city marker on the globe
+        (or its row in the panel): the planet rotates that city to
+        face you, the revolve holds, and a detail panel shows real
+        temperature, condition, feels-like, local time, humidity and
+        wind, with Open-in-Maps and full-weather buttons. Pinch the
+        ISS marker (or its row) to follow the station live as it
+        moves. RELEASE GLOBE resumes the revolve. Pinch-hold DESK to type on a hand
         keyboard and search Google, YouTube or Maps (opens in its own
         tab with the opening animation). Pinch-drag any window header
         to move it; pinch-drag inside a panel to scroll it.</li>
