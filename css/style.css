@@ -863,3 +863,55 @@ body.perf-low #scan-sweep{display:none}
 @media (prefers-reduced-motion:reduce){
   #reticle .ring,#reticle .ticks,#scan-sweep,#voice-wave i{animation:none}
   #scan-sweep{display:none}}
+
+/* ===== CINEMATIC STAGE LAYER (sir: "bht simple lag raha hai") =====
+   Dense organized data rails, volumetric-feel glow washes, richer
+   plates. Real values only; rails hide in expanded/perf-low. */
+body::before{background:
+  radial-gradient(ellipse 46% 38% at 50% 42%,rgba(111,195,216,.16),transparent 68%),
+  radial-gradient(ellipse 34% 30% at 14% 20%,rgba(217,164,65,.10),transparent 70%),
+  radial-gradient(ellipse 36% 32% at 86% 78%,rgba(201,106,74,.10),transparent 70%),
+  radial-gradient(ellipse 90% 34% at 50% 108%,rgba(217,164,65,.09),transparent 70%),
+  linear-gradient(rgba(111,195,216,.05) 1px,transparent 1px),
+  linear-gradient(90deg,rgba(111,195,216,.05) 1px,transparent 1px),
+  linear-gradient(rgba(111,195,216,.022) 1px,transparent 1px),
+  linear-gradient(90deg,rgba(111,195,216,.022) 1px,transparent 1px);
+  background-size:auto,auto,auto,auto,180px 180px,180px 180px,36px 36px,36px 36px}
+.data-rail{position:fixed;top:50%;transform:translateY(-50%);z-index:5;width:178px;
+  pointer-events:none;font-family:ui-monospace,Consolas,monospace;
+  padding:14px 14px 12px;background:linear-gradient(180deg,rgba(8,18,28,.72),rgba(4,9,15,.55));
+  border:1px solid rgba(111,195,216,.24);
+  box-shadow:0 18px 50px rgba(0,0,0,.5),0 0 30px rgba(111,195,216,.08) inset;
+  transition:opacity .6s}
+#rail-left{left:22px;border-left:2px solid rgba(111,195,216,.65)}
+#rail-right{right:22px;text-align:right;border-right:2px solid rgba(217,164,65,.65)}
+.rail-head{font-size:9px;letter-spacing:.4em;color:var(--teal);
+  border-bottom:1px solid rgba(111,195,216,.26);padding-bottom:8px;margin-bottom:9px}
+#rail-right .rail-head{color:var(--gold)}
+.rail-row{display:flex;justify-content:space-between;gap:10px;padding:4.5px 0;font-size:9.5px}
+#rail-right .rail-row{flex-direction:row-reverse}
+.rail-row span{letter-spacing:.26em;color:var(--muted)}
+.rail-row strong{font-weight:500;letter-spacing:.08em;color:var(--ink);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:104px}
+.rail-meter{height:3px;background:rgba(111,195,216,.14);margin:10px 0 9px;overflow:hidden}
+.rail-meter i{display:block;height:100%;width:var(--w);
+  background:linear-gradient(90deg,var(--cyan),var(--teal));
+  box-shadow:0 0 12px rgba(111,195,216,.8)}
+.rail-meter.amber i{background:linear-gradient(90deg,#b4552d,var(--gold));
+  box-shadow:0 0 12px rgba(217,164,65,.8)}
+.rail-note{font-size:8px;letter-spacing:.24em;line-height:1.9;color:var(--muted)}
+body.model-expanded .data-rail{opacity:0}
+@media (max-width:1400px){.data-rail{display:none}}
+/* richer app plates + dock glow */
+.app-card{background:linear-gradient(160deg,rgba(14,30,44,.88),rgba(5,11,18,.82));
+  box-shadow:0 14px 38px rgba(0,0,0,.55),0 0 22px rgba(111,195,216,.10),
+  0 1px 0 rgba(159,216,232,.18) inset}
+.app-card.focused{box-shadow:0 16px 44px rgba(0,0,0,.6),0 0 34px rgba(217,164,65,.32),
+  0 1px 0 rgba(255,220,150,.35) inset}
+#reticle{opacity:.95}
+#title-block h1{text-shadow:0 0 22px rgba(111,195,216,.55),0 0 54px rgba(111,195,216,.25)}
+body.perf-low .data-rail{display:none}
+.app-card{width:174px}
+.app-card .card-status{font-size:8.5px;letter-spacing:.06em;text-transform:none}
+@media (max-width:1500px){.app-card{width:162px}}
+.app-card .card-status{font-size:7.6px;letter-spacing:0}
