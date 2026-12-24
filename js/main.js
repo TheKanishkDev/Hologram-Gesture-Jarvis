@@ -6,7 +6,7 @@ import { converse } from './brain.js';
 import { analyzeIntent } from './intent.js';
 import { ModeLock } from './mode-lock.js';
 import { ExpandGesture } from './expand-gesture.js';
-import { AppWindowManager, APP_PLACEHOLDER } from './app-window.js';
+import { AppWindowManager } from './app-window.js';
 import { suitUpPose, suitUpLevels, SUIT_UP_DURATION } from './suit-up.js';
 import { MUSIC_PLAYLIST, SPOTIFY_API_SRC, formatTrackTime,
          musicStateLabel, musicCommandRoute } from './music.js';
@@ -305,25 +305,13 @@ function dispose(obj) {
   obj.traverse(o => { o.geometry?.dispose(); o.material?.dispose?.(); });
 }
 /* Proper app opening — ANOTHER tab, Jarvis page stays open (sir's rule).
-   Gmail/WhatsApp/YouTube sever our handle to their tab (COOP), so one
-   primed tab only ever opened ONE app; the second said "Chrome blocked".
-   Now: a pool of spare primed tabs — every real click primes one spare,
-   every app open consumes one (per-app tabs, reopening focuses its tab).
-   If sir allows popups for this site once, fresh opens always work and
-   unlimited apps open. NEVER same-tab navigation. */
+   No primed app window (sir removed it): apps open directly via
+   window.open into their own new tab. Gesture/voice opens rely on
+   popups being allowed for this site once; if Chrome blocks, Jarvis
+   says so honestly with allow-popups guidance + pulsing OPEN.
+   NEVER same-tab navigation. */
 const appWindow = new AppWindowManager();
 let openingApp = false, popupGuidanceShown = false;
-function primeAppWindow() {
-  const ok = appWindow.prime(APP_PLACEHOLDER);
-  if (ok) { try { window.focus(); } catch {} }
-  return ok;
-}
-/* Replenish the spare pool on any real click (one popup per click is all
-   Chrome allows; the pool caps itself). Capture phase so the spare is
-   ready before click handlers that open apps after the transition veil. */
-addEventListener('click', () => {
-  if (appWindow.spareCount < 2) primeAppWindow();
-}, true);
 function showPopupGuidance() {
   if (popupGuidanceShown) return;
   popupGuidanceShown = true;
@@ -332,7 +320,7 @@ function showPopupGuidance() {
     'popups and redirects from hologram-gesture-jarvis.vercel.app”, then ' +
     'Done. After that Mail, WhatsApp, YouTube — all open in their own ' +
     'tabs, Jarvis stays here.',
-    'PRIME APP TAB', () => primeAppWindow(), true);
+    'GOT IT', () => {}, true);
 }
 function openApp(label, url) {
   if (openingApp) return true;
@@ -1153,14 +1141,12 @@ function greetOnce() {
 }
 $('btn-initialize').addEventListener('click', async () => {
   clearBanners();
-  primeAppWindow();   // real click: prime the app tab before activation fades
   $('initialize').hidden = true;
   // Camera + mic permission first, riding this tap, then engines start.
   await Promise.allSettled([startGestures(), startVoice()]);
   greetOnce();
 });
 $('btn-mouse-only').addEventListener('click', () => {
-  primeAppWindow();
   $('initialize').hidden = true;
   greetOnce();
 });
