@@ -55,8 +55,8 @@ export class ExpandGesture {
   get active() { return this.state === 'tracking'; }
   get candidate() { return this.state === 'candidate'; }
 
-  // Caller resets on explicit exit (voice shrink/back, swipe, Esc, reset
-  // view, model switch) and syncs after voice/wheel scale changes.
+  // Caller resets on explicit exit (swipe, Esc, reset
+  // view, model switch) and syncs after wheel scale changes.
   reset(scale = 1) {
     this.state = 'idle';
     this.currentScale = scale;
@@ -67,7 +67,7 @@ export class ExpandGesture {
     this.direction = 0;
     this.settleUntil = 0;
   }
-  syncScale(scale) {            // external change (voice expand / wheel)
+  syncScale(scale) {            // external change (wheel)
     if (this.state === 'tracking' && this.currentScale > 0)
       this.anchorScale *= scale / this.currentScale;
     else this.anchorScale = scale;
@@ -104,7 +104,7 @@ export class ExpandGesture {
   /* input: { twoHands, dist, scale, now }
      dist  = palm-to-palm distance (normalized), or null if <2 hands.
      scale = caller's current target scale (source of truth between
-             passes, so voice/wheel changes are honoured).
+             passes, so wheel changes are honoured).
      returns { state, scale, event, direction } — scale is the size to
      apply. It grows while hands move apart, shrinks while they move
      together, and holds exactly where it reached when they stop. */

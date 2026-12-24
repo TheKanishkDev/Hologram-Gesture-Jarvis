@@ -1,7 +1,7 @@
 /* AppWindowManager — every app opens in ANOTHER tab, Jarvis stays open.
    No primed/spare app window: sir removed it — apps open directly with
    window.open into their own new tab (named per app, so reopening an app
-   reuses/focuses its tab while the handle is reachable). Gesture/voice
+   reuses/focuses its tab while the handle is reachable). Gesture
    opens have no click activation, so they rely on popups being allowed
    for this site (one-time Chrome setting, hinted on the INITIALIZE
    screen). If Chrome still blocks, open() reports failure honestly so

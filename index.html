@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Hologram Gesture Jarvis</title>
-<meta name="description" content="J.A.R.V.I.S hologram gesture interface — hand gestures in the browser, voice and brain in the local Jarvis agent on your PC.">
+<meta name="description" content="J.A.R.V.I.S hologram gesture interface — control the hologram and your apps with hand gestures in the browser.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='50' cy='50' r='38' fill='none' stroke='%23ff7a2f' stroke-width='8'/%3E%3Ccircle cx='50' cy='50' r='14' fill='%23ffd166'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="css/style.css">
 <script type="importmap">
@@ -17,7 +17,7 @@
 <div id="vignette"></div>
 <!-- Advanced HUD frame: corner brackets, centre reticle, telemetry rails.
      Decorative layers are pointer-events:none; every readout is real
-     (model / rotation / scale / FPS / render tier / agent / session). -->
+     (model / rotation / scale / FPS / render tier / tracking / session). -->
 <div id="hud-frame" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
 <div id="reticle" aria-hidden="true"><span class="ring r1"></span><span class="ring r2"></span><span class="ring r3"></span><span class="ticks"></span><span class="cross"></span></div>
 <div id="scan-sweep" aria-hidden="true"></div>
@@ -30,7 +30,7 @@
 </aside>
 <aside id="telemetry-right" class="telemetry" aria-hidden="true">
   <div class="tel-head">SYSTEM</div>
-  <div class="tel-row"><span>AGENT</span><strong id="tel-agent">OFFLINE</strong></div>
+  <div class="tel-row"><span>TRACKING</span><strong id="tel-tracking">STANDBY</strong></div>
   <div class="tel-row"><span>RENDER</span><strong id="tel-render">— FPS</strong></div>
   <div class="tel-row"><span>SESSION</span><strong id="tel-uptime">00:00</strong></div>
   <div class="tel-bar"><span id="tel-fps-bar"></span></div>
@@ -38,13 +38,13 @@
 <div id="cursor" hidden><span id="dwell-ring"></span></div>
 <aside id="rail-left" class="data-rail" aria-hidden="true">
   <div class="rail-head">◈ CORE SYSTEMS</div>
-  <div class="rail-row"><span>AGENT</span><strong id="rail-agent2">OFFLINE</strong></div>
+  <div class="rail-row"><span>TRACKING</span><strong id="rail-tracking">STANDBY</strong></div>
   <div class="rail-row"><span>CAMERA</span><strong id="rail-camera">STANDBY</strong></div>
   <div class="rail-row"><span>GESTURE</span><strong id="rail-gesture">—</strong></div>
   <div class="rail-row"><span>NETWORK</span><strong id="rail-net">ONLINE</strong></div>
   <div class="rail-row"><span>RENDER</span><strong id="rail-fps">— FPS</strong></div>
   <div class="rail-meter"><i style="--w:82%"></i></div>
-  <div class="rail-note">LOCAL AGENT · LOOPBACK<br>VOICE + BRAIN ON PC</div>
+  <div class="rail-note">HAND GESTURES · CAMERA<br>POINT · PINCH · SWIPE</div>
 </aside>
 <aside id="rail-right" class="data-rail" aria-hidden="true">
   <div class="rail-head">HOLOGRAM ◈</div>
@@ -76,9 +76,8 @@
   <dl>
     <div><dt>Camera / gestures</dt><dd id="sys-camera">STANDBY</dd></div>
     <div><dt>Gesture</dt><dd id="sys-gesture">—</dd></div>
-    <div><dt>Local agent</dt><dd id="sys-agent">STANDBY</dd></div>
-    <div><dt>Agent voice</dt><dd id="sys-agent-voice">STANDBY</dd></div>
-    <div><dt>Microphone</dt><dd id="sys-mic">PC AGENT</dd></div>
+    <div><dt>Input</dt><dd>HANDS + MOUSE</dd></div>
+    <div><dt>Microphone</dt><dd>NOT USED</dd></div>
   </dl>
 </aside>
 
@@ -125,17 +124,15 @@
     <li><span class="g-icon">✋</span><div><strong>FIST → OPEN HAND</strong>
       <p>Close ALL fingers incl. index, hold — freezes. Open hand, hold a moment — proper app opens.</p></div></li>
     <li><span class="g-icon">↔</span><div><strong>SWIPE — MIDDLE TO SIDE, ANY SHAPE</strong>
-      <p>Swipe counts only from the middle: hand near the middle of the screen, then middle → right = next hologram, middle → left = previous. Bringing your hand back to the middle never counts, and starting from a side never counts. Open hand, fist, pointing — any shape works. After a swipe, return to the middle and pause briefly before the next one. Card open? Swipe closes it.</p></div></li>
-    <li><span class="g-icon">🎙</span><div><strong>TALK TO JARVIS — PC AGENT</strong>
-      <p>Voice lives in the local Jarvis agent on your PC (its mic, its voice) — not in this browser. Just talk: “Jarvis”, “mail khol do”, “gaana baja do”. The hologram shows LISTENING / THINKING / SPEAKING and the transcript live.</p></div></li>
+      <p>Swipe counts only from the middle: hand near the middle of the screen, then middle → right = next hologram, middle → left = previous. Bringing your hand back to the middle never counts, and starting from a side never counts. Open hand, fist, pointing — any shape works. The chip shows SWIPE READY when armed. After a swipe, return to the middle and pause briefly before the next one. Card open? Swipe closes it.</p></div></li>
     <li><span class="g-icon">⬢</span><div><strong>SUIT UP</strong>
-      <p>Tell Jarvis “suit up” or pinch-hold SUIT UP — armour flies in, assembles, reactor ignites. “Explode suit” / “assemble”.</p></div></li>
+      <p>Pinch-hold SUIT UP — armour flies in, assembles, reactor ignites. EXPLODE separates the parts.</p></div></li>
     <li><span class="g-icon">♫</span><div><strong>MUSIC</strong>
-      <p>Tell Jarvis “play/pause music” — Aujla Song card, pinch-hold PLAY too. “Next song” opens Spotify tab.</p></div></li>
+      <p>Pinch-hold MUSIC — Aujla Song card, pinch-hold PLAY/PAUSE. NEXT opens Spotify tab.</p></div></li>
     <li><span class="g-icon">⏱</span><div><strong>TIMER · NOTES · STATUS</strong>
-      <p>Tell Jarvis “set timer 5 minutes” · “note this …” · “show status”. By hand: pinch-hold TIMER / NOTES / STATUS below.</p></div></li>
+      <p>Pinch-hold TIMER / NOTES / STATUS below. Timer chips 1/5/10/25 minutes, notes by hand keyboard.</p></div></li>
     <li><span class="g-icon">✋</span><div><strong>EVERYTHING BY HAND</strong>
-      <p>Point + pinch-hold any big dock button: PREV/NEXT, WEATHER, BACK, SUIT UP, MUSIC, EXPLODE, TIMER, NOTES, STATUS. No mouse needed — and hands keep working even if the PC agent is offline.</p></div></li>
+      <p>Point + pinch-hold any big dock button: PREV/NEXT, WEATHER, BACK, SUIT UP, MUSIC, EXPLODE, TIMER, NOTES, STATUS. No mouse needed.</p></div></li>
   </ul>
   <p id="guide-tip">Tip: hand ~1 arm away, palm to camera, good light, near frame centre.</p>
 </aside>
@@ -144,16 +141,13 @@
 
 <section id="initialize" class="panel">
   <h2>Good evening, sir.</h2>
-  <p>Hand gestures run in this browser tab; Jarvis himself — mic, voice and
-     brain — runs in the local agent on your PC. This hologram is his face:
-     it shows listening / thinking / speaking and acts on his commands.
+  <p>Control the hologram and your apps with your hands: point, pinch,
+     fist, swipe middle-to-side, both hands apart to expand.
      Apps you open go to their own tab. Camera video never leaves this device.</p>
-  <button id="btn-initialize" type="button">INITIALIZE — GESTURES + LOCAL AGENT</button>
-  <p class="hint">Chrome will ask for Camera only — allow it. No browser
-     microphone is needed; the PC agent owns the mic (start run-jarvis.ps1
-     on the PC). Also allow popups for this site (address-bar icon →
-     “Always allow popups”) so every app opens in its own tab.
-     Hands and mouse work fully even if the agent is offline.</p>
+  <button id="btn-initialize" type="button">INITIALIZE — HAND GESTURES</button>
+  <p class="hint">Chrome will ask for Camera only — allow it. No microphone
+     is used. Also allow popups for this site (address-bar icon →
+     “Always allow popups”) so every app opens in its own tab.</p>
   <button id="btn-mouse-only" type="button" class="ghost">CONTINUE WITH MOUSE ONLY</button>
 </section>
 
@@ -211,10 +205,10 @@
     <button id="timer-pause" type="button">PAUSE</button>
     <button id="timer-cancel" type="button">CANCEL</button>
   </div>
-  <p class="util-note">Tell Jarvis “set timer 5 minutes” or “remind me in 10 minutes to …”</p>
+  <p class="util-note">Pick a chip above, or pinch-hold TIMER for 5 minutes.</p>
 </section>
 
-<section id="notes-stack" hidden aria-label="Voice notes">
+<section id="notes-stack" hidden aria-label="Notes">
   <div id="notes-head"><span>NOTES</span>
     <button id="notes-clear" type="button">CLEAR ALL</button>
     <button id="notes-close" type="button" aria-label="Hide notes">✕</button></div>
@@ -229,7 +223,7 @@
       <button id="hand-save" type="button">SAVE NOTE</button>
     </div>
   </div>
-  <p class="util-note">Tell Jarvis “note this …” or write by hand below — saved on this device. Pinch-hold ✕ to remove one.</p>
+  <p class="util-note">Write by hand below — saved on this device. Pinch-hold ✕ to remove one.</p>
 </section>
 
 <section id="status-card" hidden aria-label="Live project status">
@@ -242,11 +236,9 @@
 
 <div id="expand-hint" hidden>EXPANDED · APPS INSIDE THE HOLOGRAM — PINCH A CARD TO OPEN IT · BOTH HANDS APART TO EXPAND MORE, TOGETHER TO SHRINK</div>
 
-<div id="voice-bar" hidden>
-  <span id="listening-chip">● AGENT OFFLINE</span>
-  <span id="voice-wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
-  <span id="transcript">Talk to Jarvis on your PC — the hologram shows his state here.</span>
-  <span id="intent-chip" hidden></span>
+<div id="announce-bar" hidden>
+  <span id="announce-chip">● GESTURE CONTROL</span>
+  <span id="announcement">Welcome back, sir.</span>
 </div>
 
 <figure id="camera-box" hidden>
@@ -255,10 +247,9 @@
   <figcaption id="camera-caption">HAND TRACKING · CLICK TO SHRINK</figcaption>
 </figure>
 
-<nav id="dock" aria-label="Jarvis controls — point and pinch-hold, or talk to the PC agent">
+<nav id="dock" aria-label="Jarvis controls — point and pinch-hold">
   <div id="dock-menu" hidden>
     <button id="btn-gestures" type="button">GESTURES</button>
-    <button id="btn-agent" type="button">AGENT</button>
     <button id="btn-explode" type="button">EXPLODE</button>
     <button id="btn-back" type="button">BACK</button>
     <button id="btn-reset" type="button">RESET</button>
@@ -283,7 +274,7 @@
 </nav>
 
 <dialog id="help">
-  <h2>Gesture &amp; agent guide</h2>
+  <h2>Gesture guide</h2>
   <ul>
     <li><strong>Point</strong> — fingertip moves the cursor; hover a card to focus it.</li>
     <li><strong>Pinch</strong> — pinch a card to grab and carry it through the air;
@@ -307,7 +298,7 @@
         further from there. Once large, everything else leaves the screen
         and the app cards come inside the hologram; inside, pinch a card
         and the proper app opens directly in its own tab. Shrink below
-        the threshold, swipe, say “back”, or press Esc to restore the HUD.</li>
+        the threshold, swipe, or press Esc to restore the HUD.</li>
     <li><strong>Swipe — middle to side, any hand shape</strong> — a swipe
         counts only when your hand starts near the middle of the screen:
         middle → right = next hologram, middle → left = previous (all
@@ -317,44 +308,34 @@
         back of hand — every shape counts. After a swipe, return your
         hand to the middle and pause briefly, then swipe again. If a
         card is expanded, swipe closes the card instead. Slow pointing
-        never triggers it, and a pinch (grab / carry / rotate) or
+        never triggers it; the chip shows SWIPE READY when armed, and a pinch (grab / carry / rotate) or
         two-hand expand owns tracking while it lasts, so those never
         swipe by accident.</li>
-    <li><strong>Talk to Jarvis (local PC agent)</strong> — voice and brain
-        run in the agent on your PC, not in this browser; this page never
-        asks for microphone permission. Talk naturally: “Jarvis” gets an
-        acknowledgement, then “open mail”, “show me the weather”,
-        “show the globe”, “what time is it” —
-        the hologram shows LISTENING / THINKING / SPEAKING with the live
-        transcript and acts instantly. If the agent is offline, hands
-        and mouse still do everything; start run-jarvis.ps1 on the PC
-        and hit RETRY (or the AGENT button).</li>
-    <li><strong>Suit up</strong> — tell Jarvis “suit up” or pinch-hold the
-        SUIT UP button: the Iron Man armour flies in from the edges and
-        assembles piece by piece onto the silhouette, the reactor ignites
-        and the eyes light. “Explode suit” separates every part in the
-        air; tell Jarvis “assemble” and they lock back together.</li>
+    <li><strong>Suit up</strong> — pinch-hold the SUIT UP button: the
+        Iron Man armour flies in from the edges and assembles piece by
+        piece onto the silhouette, the reactor ignites and the eyes
+        light. EXPLODE separates every part in the air; pinch-hold it
+        again and they lock back together.</li>
     <li><strong>Everything by hand</strong> — every feature is reachable
         with hands alone: point at a big dock button and pinch-hold to
         press it (PREV/NEXT hologram, WEATHER, BACK, SUIT UP,
         MUSIC, EXPLODE, TIMER with 1/5/10/25-minute chips, NOTES with a
         hand keyboard, STATUS with refresh). Cards close with their ✕,
         BACK, fist, or swipe.</li>
-    <li><strong>Timer, notes, status</strong> — tell Jarvis
-        “set timer 5 minutes”, “remind me in 10 minutes to stretch”
-        (countdown ring; Jarvis speaks when done; “cancel timer” stops
-        it). “Note this …” saves a floating note on this device;
-        pinch-hold its ✕ to remove it, “clear all notes” wipes them.
-        “Show status” live-checks the
-        SoulSync and Quorum backends — online or not, with real
-        response time, refreshed every 30 seconds while open.</li>
-    <li><strong>Music</strong> — tell Jarvis “play music” / “pause music”
-        to control your
-        Aujla Song Spotify playlist in the floating music card; pinch-hold
-        its PLAY/PAUSE button by hand too. The Spotify embed API has no
-        next-track control, so “next song” honestly opens Spotify in its
-        own tab. Full songs play when you are logged into Spotify in this
-        Chrome; logged out, Spotify serves 30-second previews.</li>
+    <li><strong>Timer, notes, status</strong> — pinch-hold TIMER and
+        pick a 1/5/10/25-minute chip (countdown ring and chime when
+        done). NOTES saves floating notes on this device with a hand
+        keyboard; pinch-hold a note's ✕ to remove it. STATUS
+        live-checks the SoulSync and Quorum backends — online or not,
+        with real response time, refreshed every 30 seconds while
+        open.</li>
+    <li><strong>Music</strong> — pinch-hold MUSIC to control your
+        Aujla Song Spotify playlist in the floating music card;
+        pinch-hold its PLAY/PAUSE button by hand. The Spotify embed
+        API has no next-track control, so NEXT honestly opens Spotify
+        in its own tab. Full songs play when you are logged into
+        Spotify in this Chrome; logged out, Spotify serves 30-second
+        previews.</li>
   </ul>
   <button id="btn-help-close" type="button">CLOSE</button>
 </dialog>

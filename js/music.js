@@ -36,7 +36,7 @@ export function musicStateLabel(state) {
   return 'READY';
 }
 
-/* What a music voice command can actually do through the Embed API. */
+/* What music control can actually do through the Embed API. */
 export function musicCommandRoute(kind) {
   switch (kind) {
     case 'music-play': return 'embed-play';

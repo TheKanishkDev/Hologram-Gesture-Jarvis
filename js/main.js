@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import { MODELS } from './models.js';
 import { GestureEngine, permissionMessage, SwipeDetector } from './gestures.js';
-import { AgentClient, mapAgentAction } from './agent-client.js';
 import { ModeLock } from './mode-lock.js';
 import { ExpandGesture } from './expand-gesture.js';
 import { AppWindowManager } from './app-window.js';
@@ -16,31 +15,31 @@ const $ = id => document.getElementById(id);
 /* Floating app cards (NEXUS ring). x/y = centre % of viewport. */
 const APPS = [
   { id:'chrome', name:'Chrome', icon:'◎', accent:'#d9a441', x:50,   y:17, depth:.55,
-    status:'Google · web', url:'https://www.google.com', voice:['chrome','google','browser','crome','chrom'],
+    status:'Google · web', url:'https://www.google.com',
     desc:'The web, sir — search, browse and open anything in Chrome.' },
   { id:'mail', name:'Mail', icon:'✉', accent:'#9fd8e8', x:29,   y:22, depth:.85,
-    status:'kanishkgupta081@gmail.com', url:'https://mail.google.com/mail/u/kanishkgupta081@gmail.com/#inbox', voice:['mail','gmail','email','inbox','mails'],
+    status:'kanishkgupta081@gmail.com', url:'https://mail.google.com/mail/u/kanishkgupta081@gmail.com/#inbox',
     desc:'kanishkgupta081@gmail.com — your Google apprenticeship mail account, sir. Recruiter updates and interview mail land here.' },
   { id:'youtube', name:'YouTube', icon:'▶', accent:'#c96a4a', x:71,   y:22, depth:.85,
-    status:'Videos · channel', url:'https://www.youtube.com', voice:['youtube','you tube','u tube','youtub'],
+    status:'Videos · channel', url:'https://www.youtube.com',
     desc:'YouTube, sir — your channel, demos and everything you watch.' },
   { id:'whatsapp', name:'WhatsApp', icon:'☎', accent:'#6fc3d8', x:21.5, y:41, depth:1,
-    status:'Chats · web', url:'https://web.whatsapp.com', voice:['whatsapp','whats app'],
+    status:'Chats · web', url:'https://web.whatsapp.com',
     desc:'WhatsApp Web, sir — your chats on the big screen.' },
   { id:'soulsync', name:'SoulSync', icon:'♥', accent:'#9fd8e8', x:78.5, y:41, depth:1,
-    status:'Live · AI platform', url:'https://soul-sync-ai-ten.vercel.app', voice:['soulsync','soul sync','soul sink','sole sync'],
+    status:'Live · AI platform', url:'https://soul-sync-ai-ten.vercel.app',
     desc:'SoulSync, sir — your live AI matrimonial platform.' },
   { id:'quorum', name:'Quorum', icon:'⬡', accent:'#d9a441', x:23.5, y:61, depth:.9,
-    status:'Live · Raft lab', url:'https://quorum-frontend-sand.vercel.app', voice:['quorum','forum','quorum lab'],
+    status:'Live · Raft lab', url:'https://quorum-frontend-sand.vercel.app',
     desc:'Quorum, sir — five nodes, one replicated log. Your distributed consensus lab.' },
   { id:'github', name:'GitHub', icon:'⌘', accent:'#c8d6de', x:76.5, y:61, depth:.9,
-    status:'Code · repos', url:'https://github.com/TheKanishkDev', voice:['github','git hub','get hub'],
+    status:'Code · repos', url:'https://github.com/TheKanishkDev',
     desc:'GitHub, sir — your repositories and code.' },
   { id:'linkedin', name:'LinkedIn', icon:'in', accent:'#6fc3d8', x:41,   y:78, depth:.7,
-    status:'Profile · network', url:'https://www.linkedin.com/in/kanishkagupta1609/', voice:['linkedin','linked in','link din'],
+    status:'Profile · network', url:'https://www.linkedin.com/in/kanishkagupta1609/',
     desc:'LinkedIn, sir — your profile and professional network.' },
   { id:'spotify', name:'Spotify', icon:'♫', accent:'#7fb069', x:59,   y:78, depth:.7,
-    status:'Music · playlists', url:'https://open.spotify.com', voice:['spotify','spotty fy','spot if i'],
+    status:'Music · playlists', url:'https://open.spotify.com',
     desc:'Spotify, sir — your music and playlists.' },
 ];
 
@@ -90,7 +89,7 @@ renderer.toneMappingExposure = 1.0;
   pmrem.dispose();
 }
 /* Living particle field: ~850 motes spring home, part around sir's
-   fingertip / pointer, and brighten with the agent's phase. CPU update
+   fingertip / pointer, and brighten with gesture activity. CPU update
    is a flat typed-array loop — no allocation, no layout, no lag. */
 const MOTES = 300;
 const moteHome = new Float32Array(MOTES * 3), motePos = new Float32Array(MOTES * 3),
@@ -207,7 +206,7 @@ const tabsEl = $('model-tabs');
 MODELS.forEach((m, i) => {
   const b = document.createElement('button');
   b.type = 'button'; b.textContent = m.tab; b.dataset.index = i;
-  b.addEventListener('click', () => { selectModel(i, true); sendLocalIntent('model', MODELS[i].id); });
+  b.addEventListener('click', () => { selectModel(i, true); });
   tabsEl.appendChild(b);
 });
 /* ---------- floating app cards ---------- */
@@ -230,7 +229,7 @@ const cardEls = APPS.map((app, i) => {
   b.addEventListener('focus', () => focusCard(i));
   b.addEventListener('click', e => {                        // mouse / Enter fallback
     if (cardPhys[i].moved) { cardPhys[i].moved = false; return; }
-    if (expandMode) { openApp(APPS[i].name, APPS[i].url); sendLocalIntent('open_app', APPS[i].id); }
+    if (expandMode) { openApp(APPS[i].name, APPS[i].url); }
     else expandCard(i, true);
   });
   b.addEventListener('pointerdown', e => {                  // mouse grab-carry too
@@ -338,7 +337,7 @@ function expandCard(i, announce = false) {
   box.hidden = false; box.classList.remove('closing');
   $('btn-open-app').classList.remove('attention');
   document.body.classList.add('card-open');
-  if (announce) voice.speak(`${app.name}, sir. Ask Jarvis to open it, or tap Open ${app.name}.`);
+  if (announce) announceLine(`${app.name}, sir. Tap Open ${app.name}.`);
 }
 function closeCard(announce = false) {
   if (expandedCard === null) return;
@@ -347,16 +346,15 @@ function closeCard(announce = false) {
   setTimeout(() => { box.hidden = true; box.classList.remove('closing'); }, 290);
   expandedCard = null;
   document.body.classList.remove('card-open');
-  if (announce) voice.speak('Card closed, sir.');
+  if (announce) announceLine('Card closed, sir.');
 }
 focusCard(focusedCard);
 $('btn-open-app').addEventListener('click', () => {
   if (expandedCard !== null) {
     openApp(APPS[expandedCard].name, APPS[expandedCard].url);
-    sendLocalIntent('open_app', APPS[expandedCard].id);
   }
 });
-$('btn-close-card').addEventListener('click', () => { closeCard(); sendLocalIntent('back'); });
+$('btn-close-card').addEventListener('click', () => { closeCard(); });
 $('card-expanded').addEventListener('click', e => {
   if (e.target === $('card-expanded')) closeCard();
 });
@@ -375,8 +373,7 @@ let weatherOpen = false, modelEnter = 1;
 /* EXPAND MODE (sir's rules): both hands apart expands, together shrinks,
    cumulative across passes. Past the threshold everything else sweeps
    away, cards come INSIDE the globe, and it STAYS expanded when the
-   hands leave. Shrinking below the threshold, voice "shrink/back",
-   swipe, or Esc exits and restores the HUD. */
+   hands leave. Shrinking below the threshold, swipe or Esc exits and restores the HUD. */
 function enterExpand(announce = false, snap = true) {
   if (expandMode) return;
   expandMode = true;
@@ -384,12 +381,12 @@ function enterExpand(announce = false, snap = true) {
   if (weatherOpen) closeWeather();
   document.body.classList.add('model-expanded');
   $('expand-hint').hidden = false;
-  // Voice/wheel entry snaps large; gesture entry keeps the size the
+  // Wheel entry snaps large; gesture entry keeps the size the
   // ratchet has reached so far and keeps growing from there.
   if (snap) view.targetScale = Math.max(view.targetScale, 2.05);
   expandGesture.syncScale(view.targetScale);
   layoutCards();
-  if (announce) voice.speak('Expanded, sir. Your apps are inside the hologram.');
+  if (announce) announceLine('Expanded, sir. Your apps are inside the hologram.');
 }
 function exitExpand(announce = false, preserveScale = false) {
   if (!expandMode) return;
@@ -397,12 +394,12 @@ function exitExpand(announce = false, preserveScale = false) {
   document.body.classList.remove('model-expanded', 'expand-tracking');
   $('expand-hint').hidden = true;
   // Gesture/wheel shrink-out keeps the size reached (no snap); explicit
-  // voice/swipe/Esc exit returns to normal size.
+  // swipe/Esc exit returns to normal size.
   if (!preserveScale) view.targetScale = 1;
   expandGesture.reset(view.targetScale);
   modeLock.release('expand');
   layoutCards();
-  if (announce) voice.speak('Back to normal, sir.');
+  if (announce) announceLine('Back to normal, sir.');
 }
 /* SUIT-UP state (sequence math in suit-up.js). Declared before
    selectModel so switching models always cancels a running sequence. */
@@ -427,15 +424,14 @@ function selectModel(i, announce = false) {
   $('model-sub').textContent = m.sub;
   $('model-facts').innerHTML = m.facts.map(f => `<li>${f}</li>`).join('');
   [...tabsEl.children].forEach((b, k) => b.classList.toggle('active', k === currentIndex));
-  if (announce) voice.speak(`${m.name.toLowerCase()} hologram, sir.`);
-  sendHologramState();
+  if (announce) announceLine(`${m.name.toLowerCase()} hologram, sir.`);
 }
 function dispose(obj) {
   obj.traverse(o => { o.geometry?.dispose(); o.material?.dispose?.(); });
 }
 /* Proper app opening — ANOTHER tab, Jarvis page stays open (sir's rule).
    No primed app window (sir removed it): apps open directly via
-   window.open into their own new tab. Gesture/agent opens rely on
+   window.open into their own new tab. Gesture opens rely on
    popups being allowed for this site once; if Chrome blocks, Jarvis
    says so honestly with allow-popups guidance + pulsing OPEN.
    NEVER same-tab navigation. */
@@ -471,12 +467,12 @@ function openApp(label, url) {
   setTimeout(() => { veil.classList.remove('in');
     setTimeout(() => veil.remove(), 420); }, 260);
   if (result.ok) {
-    voice.speak(`Opening ${label} in a new tab, sir. Jarvis stays here.`);
+    announceLine(`Opening ${label} in a new tab, sir. Jarvis stays here.`);
   } else {
     // Honest failure, never silent: card + pulsing OPEN (real click works).
     const i = APPS.findIndex(a => a.url === url);
     if (i >= 0) { expandCard(i); $('btn-open-app').classList.add('attention'); }
-    voice.speak(`Sir, Chrome blocked the ${label} tab. Allow popups for ` +
+    announceLine(`Sir, Chrome blocked the ${label} tab. Allow popups for ` +
       `this site once, then tap Open ${label}.`);
     showPopupGuidance();
   }
@@ -504,9 +500,9 @@ function closeWeather(announce = false) {
   const card = $('weather-card');
   card.classList.add('closing');
   setTimeout(() => { card.hidden = true; card.classList.remove('closing'); }, 440);
-  if (announce) voice.speak('Weather dismissed, sir.');
+  if (announce) announceLine('Weather dismissed, sir.');
 }
-$('weather-close').addEventListener('click', () => { closeWeather(); sendLocalIntent('weather', 'hide'); });
+$('weather-close').addEventListener('click', () => { closeWeather(); });
 
 async function showWeather() {
   if (expandMode) exitExpand();
@@ -518,7 +514,7 @@ async function showWeather() {
   $('weather-city').textContent = 'WEATHER';
   $('weather-cond').textContent = 'Fetching live weather…';
   $('weather-note').textContent = 'Live · Open-Meteo';
-  voice.speak('Of course, sir. One moment.');
+  announceLine('Of course, sir. One moment.');
 
   let lat = 28.6139, lon = 77.2090, place = 'New Delhi',
       note = 'Live · Open-Meteo · New Delhi (default — location not shared)';
@@ -560,13 +556,13 @@ async function showWeather() {
         `<b>${Math.round(d.hourly.temperature_2m[idx])}°</b></div>`;
     }).join('');
     $('weather-note').textContent = note;
-    if (weatherOpen) voice.speak(
+    if (weatherOpen) announceLine(
       `In ${place}, sir, it is ${Math.round(c.temperature_2m)} degrees with ${cond.toLowerCase()}. ` +
       `Feels like ${Math.round(c.apparent_temperature)}, humidity ${Math.round(c.relative_humidity_2m)} percent.`);
   } catch {
     $('weather-cond').textContent = 'Could not reach the weather service';
-    $('weather-note').textContent = 'Check the connection, then ask Jarvis for the weather again.';
-    if (weatherOpen) voice.speak('I could not reach the weather service, sir. Please check the connection.');
+    $('weather-note').textContent = 'Check the connection, then tap Weather again.';
+    if (weatherOpen) announceLine('I could not reach the weather service, sir. Please check the connection.');
   }
 }
 
@@ -594,62 +590,14 @@ function banner(text, retryLabel, onRetry, warn = false) {
 }
 const clearBanners = () => { $('banners').innerHTML = ''; };
 
-/* ---------- local PC Jarvis agent: hologram = visual face ----------
-   No browser speech recognition, no browser TTS, no in-page brain.
-   The mic, Kokoro voice and thinking live in the local agent on
-   sir's PC (ws://127.0.0.1:8765). This page renders his state and
-   transcript instantly and executes his actions the moment they
-   arrive. Hands and mouse keep working fully when he is offline. */
-let agentPhase = 'idle', agentWanted = false, offlineBanner = null;
-let suppressSpeakForwardUntil = 0;
-const recentLocalIntents = [];   // {key, at} — agent echo guard
-
-function showTranscript(text, partial = false) {
-  const el = $('transcript');
-  el.textContent = text;
-  el.classList.toggle('partial', partial);
-}
-
-/* voice.speak shim: every existing announcement site keeps working.
-   Display always; when the agent is connected the line is sent to
-   him to speak in Kokoro — except right after an agent-originated
-   action, where he is already speaking his own reply (no double
-   voice). Offline: display only, honestly silent. */
-const voice = {
-  speak(text) {
-    if (!text) return;
-    showTranscript(text);
-    if (agentClient.connected && Date.now() > suppressSpeakForwardUntil)
-      agentClient.sendText(text);
-  },
-};
-
-function hologramState() {
-  return {
-    model: MODELS[currentIndex].id,
-    card: APPS[focusedCard].id,
-    expandedCard: expandedCard === null ? null : APPS[expandedCard].id,
-    expandMode, weatherOpen,
-  };
-}
-function sendHologramState() {
-  if (agentClient.connected) agentClient.sendState(hologramState());
-}
-/* Gesture/dock actions execute locally at once AND are reported to
-   the agent as the same intent vocabulary he sends back. */
-function sendLocalIntent(action, target = null) {
-  recentLocalIntents.push({ key: `${action}:${String(target ?? '').toLowerCase()}`, at: Date.now() });
-  while (recentLocalIntents.length > 24) recentLocalIntents.shift();
-  agentClient.sendIntent(action, target, 'gesture');
-  sendHologramState();
-}
-
-function showActionChip(label) {
-  const chip = $('intent-chip'); if (!chip) return;
-  chip.textContent = '→ ' + String(label).toUpperCase();
-  chip.hidden = false;
-  clearTimeout(showActionChip._t);
-  showActionChip._t = setTimeout(() => { chip.hidden = true; }, 4200);
+/* Announcement line: one slim readout under the title. Display
+   only — there is no voice agent in this hologram (removed
+   2026-12-24 at sir's order); hands and mouse do everything. */
+function announceLine(text) {
+  if (!text) return;
+  const bar = $('announce-bar');
+  if (bar) bar.hidden = false;
+  $('announcement').textContent = text;
 }
 
 function doBack() {
@@ -659,180 +607,6 @@ function doBack() {
   if (expandedCard !== null) return closeCard(true);
   if (music.visible) return hideMusic(true);
 }
-
-const descriptorKey = d => {
-  switch (d.kind) {
-    case 'open_app': return `open_app:${APPS[d.appIndex].id}`;
-    case 'model': return `model:${MODELS[d.modelIndex].id}`;
-    case 'music': case 'weather': case 'status':
-      return `${d.kind}:${d.mode}`;
-    case 'timer': return d.mode === 'set' ? `timer:${d.seconds}` : `timer:${d.mode}`;
-    case 'note': return d.mode === 'add' ? `note:${d.text.toLowerCase()}` : `note:${d.mode}`;
-    default: return `${d.kind}:`;
-  }
-};
-const descriptorLabel = d => {
-  switch (d.kind) {
-    case 'open_app': return `open ${APPS[d.appIndex].name}`;
-    case 'model': return `show ${MODELS[d.modelIndex].name}`;
-    case 'music': return `music ${d.mode}`;
-    case 'timer': return d.mode === 'set' ? `timer ${d.seconds}s` : `timer ${d.mode}`;
-    case 'note': return d.mode === 'add' ? 'note saved' : `notes ${d.mode}`;
-    default: return d.mode ? `${d.kind} ${d.mode}` : d.kind.replace(/_/g, ' ');
-  }
-};
-
-/* Agent actions execute synchronously on receipt — no debounce, no
-   animation gate. An action that merely echoes a gesture/dock intent
-   from the last 4s is not executed twice. */
-function executeAgentAction(msg) {
-  const d = mapAgentAction(msg, { apps: APPS, models: MODELS });
-  if (!d) { showActionChip(`? ${msg.action}`); return; }
-  const key = descriptorKey(d), now = Date.now();
-  if (recentLocalIntents.some(e => e.key === key && now - e.at < 4000)) {
-    showActionChip(descriptorLabel(d));
-    return;
-  }
-  showActionChip(descriptorLabel(d));
-  /* The agent speaks his own reply for his actions; local lines in
-     the next moments display only. Later lines only the hologram
-     knows (weather/status summary, suit assembled) still forward. */
-  suppressSpeakForwardUntil = now +
-    (d.kind === 'weather' || d.kind === 'status' ? 1200 : 3500);
-  switch (d.kind) {
-    case 'open_app': openCardAndApp(d.appIndex); break;
-    case 'model':
-      if (d.modelIndex !== currentIndex) selectModel(d.modelIndex, true);
-      break;
-    case 'suit_up': startSuitUp(); break;
-    case 'explode': explodeSuit(); break;
-    case 'assemble': assembleSuit(); break;
-    case 'weather':
-      if (d.mode === 'hide') closeWeather(true);
-      else if (!weatherOpen) showWeather();
-      break;
-    case 'music':
-      ({ play: playMusic, pause: () => pauseMusic(false), next: nextSong,
-         show: showMusic, hide: () => hideMusic(false),
-         toggle: toggleMusic })[d.mode]();
-      break;
-    case 'timer':
-      if (d.mode === 'set') startTimer(d.seconds, d.label, false);
-      else if (d.mode === 'cancel') cancelTimer(false);
-      else if (d.mode === 'pause' || d.mode === 'resume') {
-        if (timer.active && timer.paused === (d.mode === 'resume'))
-          toggleTimerPause(false);
-      } else if (d.mode === 'show') {
-        $('timer-card').hidden = false; updateUtilLayout(); renderTimer();
-      } else if (d.mode === 'hide') {
-        $('timer-card').hidden = true; updateUtilLayout();
-      }
-      break;
-    case 'note':
-      if (d.mode === 'add') addVoiceNote(d.text);
-      else if (d.mode === 'show') showNotes(false);
-      else if (d.mode === 'hide') hideNotes(false);
-      else if (d.mode === 'clear') clearNotes(false);
-      break;
-    case 'status': d.mode === 'hide' ? hideStatus(false) : showStatus(true); break;
-    case 'expand': enterExpand(true); break;
-    case 'shrink':
-      if (expandMode) exitExpand(true);
-      else { view.targetScale = 1; expandGesture.reset(1); }
-      break;
-    case 'back': doBack(); break;
-  }
-  sendHologramState();
-}
-
-const PHASE_CHIP = { idle: '● JARVIS READY', listening: '◉ LISTENING',
-  thinking: '◎ THINKING', speaking: '◉ JARVIS' };
-function setAgentPhase(phase) {
-  agentPhase = phase;
-  $('tel-agent').textContent = agentClient.connected
-    ? phase.toUpperCase() : 'OFFLINE';
-  document.body.dataset.voicePhase = phase;
-  document.body.classList.toggle('voice-awake', phase === 'listening');
-  if (agentClient.connected) {
-    $('listening-chip').textContent = PHASE_CHIP[phase] || PHASE_CHIP.idle;
-    const el = $('sys-agent');
-    el.textContent = `ONLINE · ${phase.toUpperCase()}`; el.className = 'ok';
-  }
-}
-
-function showOfflineBanner() {
-  if (offlineBanner) return;
-  offlineBanner = banner(
-    'Local Jarvis agent offline — hands still work. Start run-jarvis.ps1 on PC',
-    'RETRY', () => { offlineBanner = null; agentClient.retryNow(); }, true);
-}
-function onAgentConnection(status) {
-  const sys = $('sys-agent'), chip = $('listening-chip');
-  $('btn-agent').classList.toggle('active', status === 'online');
-  if (status === 'connecting') {
-    sys.textContent = 'CONNECTING'; sys.className = '';
-    chip.textContent = '● CONNECTING TO AGENT';
-    return;
-  }
-  if (status === 'online') {
-    sys.textContent = 'ONLINE'; sys.className = 'ok';
-    $('sys-agent-voice').textContent = 'KOKORO · PC';
-    $('sys-mic').textContent = 'PC AGENT';
-    if (offlineBanner) { offlineBanner.remove(); offlineBanner = null; }
-    setAgentPhase(agentPhase);
-    showTranscript('Local Jarvis agent connected, sir. Talk to him — I will show it here.');
-    return;
-  }
-  // offline
-  sys.textContent = 'OFFLINE'; sys.className = agentWanted ? 'bad' : '';
-  $('sys-agent-voice').textContent = 'OFFLINE';
-  $('sys-mic').textContent = 'PC AGENT';
-  chip.textContent = '● AGENT OFFLINE';
-  $('tel-agent').textContent = 'OFFLINE';
-  document.body.dataset.voicePhase = 'idle';
-  document.body.classList.remove('voice-awake');
-  if (agentWanted) showOfflineBanner();
-}
-
-const agentClient = new AgentClient({
-  getState: hologramState,
-  onConnection: onAgentConnection,
-  onPhase: setAgentPhase,
-  onTranscript: (text, partial) => {
-    // Streaming partials render the instant they arrive.
-    showTranscript(`“${text}${partial ? '…' : ''}”`, partial);
-    if (partial && agentPhase !== 'speaking') setAgentPhase('listening');
-  },
-  onReply: (text, partial) =>
-    showTranscript(partial ? `${text}…` : text, partial),
-  onAction: executeAgentAction,
-  onTask: msg =>
-    showActionChip([msg.label, msg.status].filter(Boolean).join(' · ')),
-  onAlert: text => { showTranscript(text); banner(text, 'DISMISS', () => {}, true); },
-});
-
-function connectAgent() {
-  agentWanted = true;
-  $('voice-bar').hidden = false;
-  agentClient.connect();
-  if (agentClient.connected) onAgentConnection('online');
-}
-function toggleAgent() {
-  if (agentWanted && agentClient.status !== 'offline') {
-    agentWanted = false;
-    agentClient.disconnect();
-    if (offlineBanner) { offlineBanner.remove(); offlineBanner = null; }
-    showTranscript('Local agent disconnected — hands and mouse still work, sir.');
-  } else connectAgent();
-}
-/* Fast reconnect when sir returns to the tab — event-driven, no polling. */
-addEventListener('focus', () => {
-  if (agentWanted && !agentClient.connected) agentClient.retryNow();
-});
-document.addEventListener('visibilitychange', () => {
-  if (!document.hidden && agentWanted && !agentClient.connected)
-    agentClient.retryNow();
-});
 
 /* ---------- gestures ---------- */
 const cursorEl = $('cursor');
@@ -852,7 +626,8 @@ let pinchDown = false, lastPinchAt = 0, dwellEl = null, dwellSince = 0,
     prevTwoHand = null, compressing = false,
     fistSince = 0, fistArmedAt = 0, lastFistTriggerAt = 0, expandSuppressUntil = 0,
     openConfirmSince = 0, pinchBtn = null, pinchBtnSince = 0,
-    grabbingModel = false, grabT = 0, pinchFrozenScale = null;
+    grabbingModel = false, grabT = 0, pinchFrozenScale = null,
+    swipePinchSuppress = false;
 const swipeDetector = new SwipeDetector();   // middle-to-side swipe, any shape
 
 const modeLock = new ModeLock();   // ONE tracking at a time (sir's rule)
@@ -869,7 +644,10 @@ const gestures = new GestureEngine($('camera'), $('landmarks'), {
       $('sys-gesture').textContent = expandMode ? 'EXPANDED (LATCHED)' : 'NO HAND';
       $('camera-caption').textContent = 'HAND TRACKING · NO HAND SEEN';
       prevTwoHand = null; prevCursorPx = null; zoomDistSmooth = null;
-      swipeDetector.reset();
+      /* A dropped tracking frame mid-swipe must not kill the stroke:
+         only a hand gone for >350ms resets the swipe detector. */
+      if (lastHandSeenAt && nowMs() - lastHandSeenAt > 350)
+        swipeDetector.reset();
       // Hand removal holds the size exactly: pass ends, nothing resets.
       if (expandGesture.state !== 'idle') {
         expandGesture.update({ twoHands: false, now: performance.now(),
@@ -922,10 +700,9 @@ const gestures = new GestureEngine($('camera'), $('landmarks'), {
       if (expandGesture.active) {
         view.targetScale = r.scale;
         if (!expandMode && view.targetScale >= 1.35) {
-          enterExpand(true, false); sendLocalIntent('expand');
+          enterExpand(true, false);
         } else if (expandMode && view.targetScale <= 1.12) {
           exitExpand(true, true);   // shrunk out: HUD back, size kept
-          sendLocalIntent('shrink');
           expandSuppressUntil = now + 900;
         }
       }
@@ -959,9 +736,8 @@ const gestures = new GestureEngine($('camera'), $('landmarks'), {
       else if (now - openConfirmSince >= 150) {
         lastFistTriggerAt = now; fistArmedAt = 0; fistSince = 0;
         openConfirmSince = 0; modeLock.release('fist');
-        if (expandedCard !== null) { closeCard(true); sendLocalIntent('back'); }
-        else { openApp(APPS[focusedCard].name, APPS[focusedCard].url);
-               sendLocalIntent('open_app', APPS[focusedCard].id); }
+        if (expandedCard !== null) { closeCard(true); }
+        else { openApp(APPS[focusedCard].name, APPS[focusedCard].url); }
       }
     } else if (!h.fist && fistArmedAt && now - fistArmedAt >= 3000) {
       fistArmedAt = 0; fistSince = 0; modeLock.release('fist'); // stale arm
@@ -1007,6 +783,7 @@ const gestures = new GestureEngine($('camera'), $('landmarks'), {
       : dragCard >= 0 ? `CARRYING ${APPS[dragCard].name.toUpperCase()}`
       : h.pointing ? 'POINT'
       : h.pinch ? 'PINCH · ROTATE'
+      : swipeDetector.armed ? 'SWIPE READY · MIDDLE → SIDE'
       : h.openHand ? 'SWIPE · MIDDLE → SIDE'
       : hoverCard ? `POINT · ${APPS[+hoverCard.dataset.index].name.toUpperCase()}`
       : 'POINT';
@@ -1023,7 +800,7 @@ const gestures = new GestureEngine($('camera'), $('landmarks'), {
        hand carries it through the air, release drops/throws it with
        inertia. Quick pinch (short, still) expands the card. Pinch on
        other buttons clicks; pinch on empty space grabs the hologram. */
-    if (h.pinch && !pinchDown && !twoHands && now - lastPinchAt > 250 && modeLock.allows('pinch-grab')) {
+    if (h.pinch && !pinchDown && !twoHands && !swipePinchSuppress && now - lastPinchAt > 250 && modeLock.allows('pinch-grab')) {
       lastPinchAt = now;
       const el = hitEl?.closest('button');
       if (el?.classList.contains('app-card') && expandedCard === null) {
@@ -1054,8 +831,7 @@ const gestures = new GestureEngine($('camera'), $('landmarks'), {
       } else {
         c.held = false; cardEls[dragCard].classList.remove('dragging');
         if (now - dragStartAt >= 150 && now - dragStartAt < 450 && dragMovedPx < 14) {
-          if (expandMode) { openApp(APPS[dragCard].name, APPS[dragCard].url);
-            sendLocalIntent('open_app', APPS[dragCard].id); }
+          if (expandMode) { openApp(APPS[dragCard].name, APPS[dragCard].url); }
           else expandCard(dragCard, true);
         }
         dragCard = -1; lastPinchAt = now; modeLock.release('pinch-carry');
@@ -1064,7 +840,7 @@ const gestures = new GestureEngine($('camera'), $('landmarks'), {
     }
     // pinch-drag rotates: smoothed velocity of the filtered cursor, with a
     // deadzone so a still pinch holds the hologram perfectly steady.
-    if (h.pinch && pinchDown && modeLock.allows('rotate-model') && hands.length === 1 && prevCursorPx) {
+    if (h.pinch && pinchDown && !swipePinchSuppress && modeLock.allows('rotate-model') && hands.length === 1 && prevCursorPx) {
       const dx = cursor.tx - prevCursorPx.x, dy = cursor.ty - prevCursorPx.y;
       rotVel.x += ((Math.abs(dx) < 0.7 ? 0 : dx) - rotVel.x) * 0.45;
       rotVel.y += ((Math.abs(dy) < 0.7 ? 0 : dy) - rotVel.y) * 0.45;
@@ -1084,11 +860,12 @@ const gestures = new GestureEngine($('camera'), $('landmarks'), {
     if (!h.pinch && modeLock.mode === 'pinch-model') {
       modeLock.release('pinch-model');
       pinchFrozenScale = null;
-      expandSuppressUntil = now + 900;  // release settling != zoom
+      expandSuppressUntil = now + 350;  // release settling != zoom
       if (expandGesture.state !== 'idle' && !expandGesture.active)
         expandGesture.update({ twoHands: false, now, scale: view.targetScale });
     }
     pinchDown = h.pinch;
+    if (!h.pinch) swipePinchSuppress = false;
 
     /* No dwell-click: a resting fingertip never clicks anything.
        Pinch confirms. */
@@ -1115,20 +892,26 @@ const gestures = new GestureEngine($('camera'), $('landmarks'), {
        swipe — the one exception is fist-freeze, where a FAST fist
        movement from the middle is a swipe and cancels the fist arm,
        while a fist held still still freezes/arms exactly as before. */
-    const swipeBlocked = hands.length !== 1 || expandActive || h.pinch ||
-      dragCard >= 0 || now <= expandSuppressUntil ||
-      (modeLock.mode !== null && modeLock.mode !== 'fist');
+    const swipeBlocked = hands.length !== 1 || expandActive ||
+      dragCard >= 0 || pinchBtn !== null ||
+      (modeLock.mode !== null && modeLock.mode !== 'fist' &&
+       modeLock.mode !== 'pinch-model');
     const swipeDir = swipeDetector.push(h.palmRaw || h.palm, now,
       swipeBlocked, h.pointing);
     if (swipeDir !== 0) {
       fistArmedAt = 0; fistSince = 0; openConfirmSince = 0;
       modeLock.release('fist');
-      if (expandMode) { exitExpand(true); sendLocalIntent('shrink'); }
-      else if (weatherOpen) { closeWeather(true); sendLocalIntent('weather', 'hide'); }
-      else if (expandedCard !== null) { closeCard(true); sendLocalIntent('back'); }
+      if (modeLock.mode === 'pinch-model') {
+        // Swipe won over a pinch misread: cancel the rotate grab and
+        // suppress re-grab/rotate until the pinch fully releases.
+        modeLock.release('pinch-model');
+        pinchFrozenScale = null; swipePinchSuppress = true;
+      }
+      if (expandMode) { exitExpand(true); }
+      else if (weatherOpen) { closeWeather(true); }
+      else if (expandedCard !== null) { closeCard(true); }
       else { const nextIdx = (currentIndex + swipeDir + MODELS.length) % MODELS.length;
-             selectModel(nextIdx, true);
-             sendLocalIntent('model', MODELS[nextIdx].id); }
+             selectModel(nextIdx, true); }
     }
 
     /* Expand/shrink sizing is owned by ExpandGesture above (both hands
@@ -1162,17 +945,16 @@ function stopGestures() {
 /* ---------- toolbar / mouse fallback ---------- */
 function toggleExplode(announce = false, force = null) {
   if (!current?.explode) {
-    if (announce) voice.speak('Exploded view is available on the iron suit, sir.');
+    if (announce) announceLine('Exploded view is available on the iron suit, sir.');
     return;
   }
   exploded = force === null ? !exploded : force;
   $('btn-explode').classList.toggle('active', exploded);
-  if (announce) voice.speak(exploded ? 'Exploding the suit, sir.' : 'Assembling, sir.');
+  if (announce) announceLine(exploded ? 'Exploding the suit, sir.' : 'Assembling, sir.');
 }
 /* SUIT UP (sir approved): armour flies in from the edges and assembles
    piece by piece onto the silhouette, reactor ignites, eyes light,
-   HUD rings sweep in, Jarvis speaks ONCE at the end. Trigger: agent
-   "suit up", SUIT UP button click, or pinch-hold on that button. */
+   HUD rings sweep in, Jarvis speaks ONCE at the end. Trigger: SUIT UP button click, or pinch-hold on that button. */
 function startSuitUp() {
   if (expandMode) exitExpand();
   if (expandedCard !== null) closeCard();
@@ -1195,7 +977,7 @@ function explodeSuit() {
   toggleExplode(true, true);
 }
 function assembleSuit() {
-  if (!current?.explode) { voice.speak('The suit is already assembled, sir.'); return; }
+  if (!current?.explode) { announceLine('The suit is already assembled, sir.'); return; }
   toggleExplode(true, false);
 }
 /* MUSIC CONTROL — sir's "Aujla Song" playlist, Spotify Embed IFrame
@@ -1246,7 +1028,7 @@ function ensureMusicPlayer() {
     $('music-state').textContent = 'PLAYER FAILED TO LOAD';
     $('music-note').textContent =
       'Sir, the Spotify player could not load. Check the connection, or ' +
-      'ask Jarvis for the next song and Spotify opens in its own tab.';
+      'tap Next and Spotify opens in its own tab.';
   };
   document.head.appendChild(script);
 }
@@ -1264,21 +1046,21 @@ function hideMusic(announce = false) {
   card.classList.add('closing');
   setTimeout(() => { if (!music.visible) card.hidden = true; }, 400);
   renderMusicState();
-  if (announce) voice.speak('Music player hidden, sir. Playback continues.');
+  if (announce) announceLine('Music player hidden, sir. Playback continues.');
 }
 function attemptMusicPlay() {
   if (!music.controller || !music.ready) { music.pendingPlay = true; return; }
   try { music.controller.play(); } catch { /* verified below */ }
   clearTimeout(music.verifyTimer);
-  /* Honest check: an agent action is not a user click, and Spotify may refuse
+  /* Honest check: a gesture is not a user click, and Spotify may refuse
      autoplay. Only claim playing when the embed says so. */
   music.verifyTimer = setTimeout(() => {
     if (music.state.isPaused === false || music.state.isBuffering) {
       $('music-toggle').classList.remove('attention');
-      voice.speak(`Playing your ${MUSIC_PLAYLIST.name} playlist, sir.`);
+      announceLine(`Playing your ${MUSIC_PLAYLIST.name} playlist, sir.`);
     } else {
       $('music-toggle').classList.add('attention');
-      voice.speak('Sir, Spotify needs one tap to start. ' +
+      announceLine('Sir, Spotify needs one tap to start. ' +
         'Pinch-hold the Play button, or click it.');
     }
   }, 1800);
@@ -1292,8 +1074,8 @@ function pauseMusic(announce = true) {
   clearTimeout(music.verifyTimer);
   if (music.controller && music.state.isPaused === false) {
     try { music.controller.pause(); } catch { /* state event confirms */ }
-    if (announce) voice.speak('Music paused, sir.');
-  } else if (announce) voice.speak('Nothing is playing, sir.');
+    if (announce) announceLine('Music paused, sir.');
+  } else if (announce) announceLine('Nothing is playing, sir.');
 }
 function toggleMusic() {
   showMusic();
@@ -1304,8 +1086,7 @@ function toggleMusic() {
 }
 function nextSong() {
   // No nextTrack in the Embed API — honest route: Spotify's own tab.
-  $('transcript').textContent =
-    'Next song: opening Spotify in its own tab (embed has no next control).';
+  announceLine('Next song: opening Spotify in its own tab (embed has no next control).');
   openApp('Spotify', MUSIC_PLAYLIST.url);
 }
 
@@ -1335,7 +1116,7 @@ function timerAlarm() {
   timer.active = false; clearInterval(timer.tick);
   $('timer-card').classList.add('ringing');
   $('timer-time').textContent = '0:00';
-  try {  // gentle two-tone chime; voice line below is the real alarm
+  try {  // gentle two-tone chime + announcement
     const ctx = new (window.AudioContext || window.webkitAudioContext)();
     [880, 1174].forEach((f, i) => {
       const o = ctx.createOscillator(), g = ctx.createGain();
@@ -1347,7 +1128,7 @@ function timerAlarm() {
       o.start(ctx.currentTime + i * 0.35); o.stop(ctx.currentTime + i * 0.35 + 0.35);
     });
   } catch { /* chime optional */ }
-  voice.speak(timer.label
+  announceLine(timer.label
     ? `Sir, time is up. Reminder: ${timer.label}.`
     : 'Sir, your timer is done.');
   $('btn-timer').classList.remove('active');
@@ -1366,31 +1147,31 @@ function startTimer(seconds, label = null, announce = true) {
     if (Date.now() >= timer.endsAt) timerAlarm();
     else renderTimer();
   }, 200);
-  if (announce) voice.speak(label
+  if (announce) announceLine(label
     ? `Reminder set, sir. In ${describeDuration(seconds)}: ${label}.`
     : `Timer set for ${describeDuration(seconds)}, sir.`);
 }
 function cancelTimer(announce = false) {
   if (!timer.active && $('timer-card').hidden) {
-    if (announce) voice.speak('No timer is running, sir.');
+    if (announce) announceLine('No timer is running, sir.');
     return;
   }
   timer.active = false; clearInterval(timer.tick);
   $('timer-card').hidden = true; updateUtilLayout();
   $('timer-card').classList.remove('ringing');
   $('btn-timer').classList.remove('active');
-  if (announce) voice.speak('Timer cancelled, sir.');
+  if (announce) announceLine('Timer cancelled, sir.');
 }
 function toggleTimerPause(announce = false) {
-  if (!timer.active) { if (announce) voice.speak('No timer is running.'); return; }
+  if (!timer.active) { if (announce) announceLine('No timer is running.'); return; }
   if (timer.paused) {
     timer.paused = false;
     timer.endsAt = Date.now() + timer.remaining * 1000;
-    if (announce) voice.speak('Timer resumed.');
+    if (announce) announceLine('Timer resumed.');
   } else {
     timer.paused = true;
     timer.remaining = Math.max(0, (timer.endsAt - Date.now()) / 1000);
-    if (announce) voice.speak('Timer paused.');
+    if (announce) announceLine('Timer paused.');
   }
   renderTimer();
 }
@@ -1405,10 +1186,10 @@ $('timer-pause').addEventListener('click', () => {
   }
   renderTimer();
 });
-$('timer-cancel').addEventListener('click', () => { cancelTimer(); sendLocalIntent('timer', 'cancel'); });
+$('timer-cancel').addEventListener('click', () => { cancelTimer(); });
 $('btn-timer').addEventListener('click', () => {
-  if ($('timer-card').hidden) { startTimer(300, null, false); sendLocalIntent('timer', 300); }
-  else { cancelTimer(); sendLocalIntent('timer', 'cancel'); }
+  if ($('timer-card').hidden) { startTimer(300, null, false); }
+  else { cancelTimer(); }
 });
 
 let notes = loadNotes(localStorage);
@@ -1418,7 +1199,7 @@ function renderNotes() {
   list.innerHTML = '';
   if (!notes.length) {
     list.innerHTML = '<p class="note-empty">No notes yet, sir. ' +
-      'Tell Jarvis “note this …” and it will be kept here.</p>';
+      'Write one by hand below and it will be kept here.</p>';
     return;
   }
   notes.slice(0, 5).forEach(note => {
@@ -1448,31 +1229,31 @@ function showNotes(announce = false) {
   $('notes-stack').hidden = false; updateUtilLayout();
   $('btn-notes').classList.add('active');
   renderNotes();
-  if (announce) voice.speak(notes.length
+  if (announce) announceLine(notes.length
     ? `Your notes, sir. ${notes.length} saved. Latest: ${notes[0].text}`
-    : 'No notes yet, sir. Tell Jarvis note this, and it will be saved.');
+    : 'No notes yet, sir. Write one by hand below and it will be saved.');
 }
 function hideNotes(announce = false) {
   notesVisible = false;
   $('notes-stack').hidden = true; updateUtilLayout();
   $('btn-notes').classList.remove('active');
-  if (announce) voice.speak('Notes hidden, sir. They stay saved.');
+  if (announce) announceLine('Notes hidden, sir. They stay saved.');
 }
-function addVoiceNote(text) {
+function addHandNote(text) {
   notes = saveNotes(localStorage, addNote(notes, text));
   showNotes();
-  voice.speak('Noted, sir.');
+  announceLine('Noted, sir.');
 }
 function clearNotes(announce = false) {
   notes = saveNotes(localStorage, []);
   renderNotes();
-  if (announce) voice.speak('All notes cleared, sir.');
+  if (announce) announceLine('All notes cleared, sir.');
 }
-$('notes-close').addEventListener('click', () => { hideNotes(); sendLocalIntent('note', 'hide'); });
-$('notes-clear').addEventListener('click', () => { clearNotes(); sendLocalIntent('note', 'clear'); });
+$('notes-close').addEventListener('click', () => { hideNotes(); });
+$('notes-clear').addEventListener('click', () => { clearNotes(); });
 $('btn-notes').addEventListener('click', () => {
-  if (notesVisible) { hideNotes(); sendLocalIntent('note', 'hide'); }
-  else { showNotes(); sendLocalIntent('note', 'show'); }
+  if (notesVisible) { hideNotes(); }
+  else { showNotes(); }
 });
 
 let statusVisible = false, statusTimer = null, statusChecking = false;
@@ -1513,7 +1294,7 @@ async function refreshStatus(announce = false) {
     'en-IN', { hour: 'numeric', minute: '2-digit', second: '2-digit',
                hour12: true }) + ' · refreshes every 30s while open';
   statusChecking = false;
-  if (announce && statusVisible) voice.speak(healthSummary(results));
+  if (announce && statusVisible) announceLine(healthSummary(results));
   return results;
 }
 function showStatus(announce = false) {
@@ -1529,13 +1310,13 @@ function hideStatus(announce = false) {
   $('status-card').hidden = true; updateUtilLayout();
   $('btn-status').classList.remove('active');
   clearInterval(statusTimer);
-  if (announce) voice.speak('Status hidden, sir.');
+  if (announce) announceLine('Status hidden, sir.');
 }
-$('status-close').addEventListener('click', () => { hideStatus(); sendLocalIntent('status', 'hide'); });
-$('status-refresh').addEventListener('click', () => { refreshStatus(true); sendLocalIntent('status', 'show'); });
+$('status-close').addEventListener('click', () => { hideStatus(); });
+$('status-refresh').addEventListener('click', () => { refreshStatus(true); });
 $('btn-status').addEventListener('click', () => {
-  if (statusVisible) { hideStatus(); sendLocalIntent('status', 'hide'); }
-  else { showStatus(true); sendLocalIntent('status', 'show'); }
+  if (statusVisible) { hideStatus(); }
+  else { showStatus(true); }
 });
 
 function resetView(announce = false) {
@@ -1543,31 +1324,31 @@ function resetView(announce = false) {
   view.rotY = 0; view.rotX = 0.08; view.targetScale = 1;
   expandGesture.reset(1);
   cardPhys.forEach(c => { c.x = c.y = c.vx = c.vy = c.tx = c.ty = 0; c.held = false; });
-  if (announce) voice.speak('View reset, sir.');
+  if (announce) announceLine('View reset, sir.');
 }
 function toggleFullscreen() {
   document.fullscreenElement ? document.exitFullscreen()
     : document.documentElement.requestFullscreen?.();
 }
-$('btn-explode').addEventListener('click', () => { toggleExplode(); sendLocalIntent(exploded ? 'explode' : 'assemble'); });
+$('btn-explode').addEventListener('click', () => { toggleExplode(); });
 /* Hand-only dock: every feature reachable by point + pinch-hold. */
 $('btn-prev').addEventListener('click', () => {
   const i = (currentIndex - 1 + MODELS.length) % MODELS.length;
-  selectModel(i, true); sendLocalIntent('model', MODELS[i].id);
+  selectModel(i, true);
 });
 $('btn-next').addEventListener('click', () => {
   const i = (currentIndex + 1) % MODELS.length;
-  selectModel(i, true); sendLocalIntent('model', MODELS[i].id);
+  selectModel(i, true);
 });
 $('btn-weather').addEventListener('click', () => {
-  if (weatherOpen) { closeWeather(true); sendLocalIntent('weather', 'hide'); }
-  else { showWeather(); sendLocalIntent('weather', 'show'); }
+  if (weatherOpen) { closeWeather(true); }
+  else { showWeather(); }
 });
-$('btn-back').addEventListener('click', () => { doBack(); sendLocalIntent('back'); });
+$('btn-back').addEventListener('click', () => { doBack(); });
 document.querySelectorAll('#timer-chips button').forEach(b =>
   b.addEventListener('click', () => {
     const secs = parseInt(b.dataset.min) * 60;
-    startTimer(secs, null, false); sendLocalIntent('timer', secs);
+    startTimer(secs, null, false);
   }));
 /* Hand keyboard: write a note by pinch-holding letters. */
 let handDraft = '';
@@ -1595,23 +1376,22 @@ $('hand-back').addEventListener('click', () => {
 });
 $('hand-save').addEventListener('click', () => {
   if (!handDraft.trim()) return;
-  sendLocalIntent('note', handDraft.trim());
   notes = saveNotes(localStorage, addNote(notes, handDraft.trim()));
   handDraft = ''; $('hand-draft').textContent = '…';
   $('hand-keyboard').hidden = true;
   renderNotes();
 });
-$('btn-suit-up').addEventListener('click', () => { startSuitUp(); sendLocalIntent('suit_up'); });
+$('btn-suit-up').addEventListener('click', () => { startSuitUp(); });
 $('btn-music').addEventListener('click', () => {
-  if (music.visible) { hideMusic(); sendLocalIntent('music', 'hide'); }
-  else { showMusic(); sendLocalIntent('music', 'show'); }
+  if (music.visible) { hideMusic(); }
+  else { showMusic(); }
 });
 $('music-toggle').addEventListener('click', () => {
   const playing = music.state.isPaused === false;
-  toggleMusic(); sendLocalIntent('music', playing ? 'pause' : 'play');
+  toggleMusic();
 });
-$('music-next').addEventListener('click', () => { nextSong(); sendLocalIntent('music', 'next'); });
-$('music-close').addEventListener('click', () => { hideMusic(); sendLocalIntent('music', 'hide'); });
+$('music-next').addEventListener('click', () => { nextSong(); });
+$('music-close').addEventListener('click', () => { hideMusic(); });
 $('btn-reset').addEventListener('click', () => resetView());
 $('btn-fullscreen').addEventListener('click', toggleFullscreen);
 $('btn-help').addEventListener('click', () => $('help').showModal());
@@ -1638,7 +1418,6 @@ $('camera-box').addEventListener('click', () =>
 $('btn-help-close').addEventListener('click', () => $('help').close());
 $('btn-gestures').addEventListener('click', () =>
   gesturesOn ? stopGestures() : startGestures());
-$('btn-agent').addEventListener('click', toggleAgent);
 
 let dragging = false, lastMouse = null;
 addEventListener('pointerdown', e => {
@@ -1668,9 +1447,9 @@ addEventListener('keydown', e => {
   if (e.key === 'ArrowDown') { focusCard((focusedCard + 1) % APPS.length); cardEls[focusedCard].focus(); }
   if (e.key === 'ArrowUp') { focusCard((focusedCard + APPS.length - 1) % APPS.length); cardEls[focusedCard].focus(); }
   if (e.key === 'ArrowRight') { const i = (currentIndex + 1) % MODELS.length;
-    selectModel(i, true); sendLocalIntent('model', MODELS[i].id); }
+    selectModel(i, true); }
   if (e.key === 'ArrowLeft') { const i = (currentIndex - 1 + MODELS.length) % MODELS.length;
-    selectModel(i, true); sendLocalIntent('model', MODELS[i].id); }
+    selectModel(i, true); }
   if (e.key.toLowerCase() === 'e') toggleExplode();
   if (e.key.toLowerCase() === 's') startSuitUp();
   if (e.key.toLowerCase() === 'm') music.visible ? hideMusic() : showMusic();
@@ -1678,25 +1457,22 @@ addEventListener('keydown', e => {
 });
 
 /* ---------- initialize ---------- */
-/* ONE greeting, once, then silence until sir speaks. */
+/* ONE greeting, once, on the announcement line. */
 let greeted = false;
 function greetOnce() {
   if (greeted) return;
   greeted = true;
-  voice.speak('Welcome back, sir. All systems are online.');
+  announceLine('Welcome back, sir. All systems are online.');
 }
 $('btn-initialize').addEventListener('click', async () => {
-  clearBanners(); offlineBanner = null;
+  clearBanners();
   $('initialize').hidden = true;
-  /* Gestures (camera) + local agent connect. The mic belongs to the
-     PC agent — Chrome is never asked for microphone permission. */
-  connectAgent();
+  /* Gestures only: camera permission, no microphone, no agent. */
   await startGestures();
   greetOnce();
 });
 $('btn-mouse-only').addEventListener('click', () => {
   $('initialize').hidden = true;
-  connectAgent();
   greetOnce();
 });
 
@@ -1763,7 +1539,8 @@ function frame(now) {
     rail('rail-scale', `${Math.round(view.scale*100)}%`);
     rail('rail-rot', `${Math.round(THREE.MathUtils.radToDeg(view.rotY)%360)}°`);
     rail('rail-net', navigator.onLine ? 'ONLINE' : 'OFFLINE');
-    rail('rail-agent2', $('tel-agent').textContent);
+    rail('rail-tracking', $('sys-camera').textContent);
+    rail('tel-tracking', $('sys-camera').textContent);
     rail('rail-gesture', $('sys-gesture').textContent);
     rail('rail-camera', $('sys-camera').textContent); rail('rail-mode', expandMode ? 'EXPANDED' : 'AMBIENT');
     $('tel-uptime').textContent =
@@ -1845,7 +1622,7 @@ function frame(now) {
         $('btn-suit-up').classList.remove('active');
         if (!suitUp.spoken) {           // speaks ONCE, at the end
           suitUp.spoken = true;
-          voice.speak('Suit assembled, sir.');
+          announceLine('Suit assembled, sir.');
         }
       }
     } else if (current.explode)
@@ -1862,11 +1639,11 @@ function frame(now) {
   const scaleTxt = `${Math.round(view.scale * 100)}%`;
   if ($('stat-scale').textContent !== scaleTxt) $('stat-scale').textContent = scaleTxt;
 
-  /* Living layer: agent phase drives glow energy; fingertip (or
-     pointer) parts the motes, tilts nearby cards, parallaxes camera. */
-  const phaseEnergy = agentPhase === 'speaking' ? 0.75 + Math.sin(now * 0.012) * 0.25
-    : agentPhase === 'listening' ? 0.65 + Math.sin(now * 0.006) * 0.2
-    : agentPhase === 'thinking' ? 0.55 + Math.sin(now * 0.009) * 0.2 : 0.22;
+  /* Living layer: gesture activity drives glow energy; fingertip
+     (or pointer) parts the motes, tilts nearby cards, parallaxes. */
+  const phaseEnergy = pinchDown || expandMode
+    ? 0.65 + Math.sin(now * 0.008) * 0.2
+    : 0.3 + Math.sin(now * 0.004) * 0.08;
   if (!cursorEl.hidden) {
     pointerWorld.x = (cursor.x / innerWidth - .5) * 7.2;
     pointerWorld.y = (0.5 - cursor.y / innerHeight) * 4.4;
@@ -1874,7 +1651,7 @@ function frame(now) {
   }
   updateMotes(dt, now, phaseEnergy);
   coreLight.intensity = 10 + phaseEnergy * 16;
-  coreLight.color.setHex(agentPhase === 'thinking' ? 0xd9a441 : 0x7fd4ea);
+  coreLight.color.setHex(0x7fd4ea);
   if (current?.pulse)
     for (const p of current.pulse)
       p.mat.opacity = Math.min(1, p.base * (0.72 + phaseEnergy * 0.55));
