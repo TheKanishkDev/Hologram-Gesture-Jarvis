@@ -87,6 +87,25 @@ camera/mic work). Opening via `file://` will NOT get camera/mic.
   "show cards", time/date, explode, fullscreen
 - Mouse/keyboard fallback, adaptive quality for smooth 60fps feel
 - Camera video never leaves the device
+- Suit-Up mode (2026-12-24): say "Jarvis, suit up", click SUIT UP, or
+  pinch-hold the SUIT UP button — Iron Man armour flies in from the
+  screen edges and assembles piece by piece onto a wireframe
+  silhouette (legs → pelvis → torso → arms → neck → helmet → reactor),
+  reactor ignites, eyes light, HUD rings sweep in, Jarvis says once
+  "Suit assembled, sir." (~4.4s). "Explode suit" separates all parts,
+  "assemble" / "assemble suit" locks them back. Sequence math in
+  `js/suit-up.js` (pure, unit-tested)
+- Music control (2026-12-24): "play music" / "pause music" (or MUSIC
+  button, pinch-hold the card's PLAY/PAUSE) controls sir's Spotify
+  playlist "Aujla Song" in a floating card via the official Spotify
+  Embed IFrame API (free, no key); real now-playing state + progress
+  from `playback_update`. Honest limits: the Embed API has NO
+  next-track method and reports no track title, so "next song" opens
+  Spotify in its own tab and the card shows state/progress only;
+  logged-out embeds play 30-second previews, full songs need sir
+  logged into Spotify in that Chrome; voice autoplay may be refused
+  by Spotify, in which case Jarvis says so and pulses PLAY for one
+  pinch/click instead of pretending
 
 Built for Kanishka Gupta.
 

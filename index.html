@@ -78,19 +78,23 @@
     <button id="guide-toggle" type="button" aria-label="Collapse guide">—</button></div>
   <ul id="guide-rows">
     <li><span class="g-icon">☝</span><div><strong>POINT</strong>
-      <p>Index finger up, rest folded — cursor tracks your fingertip. Hover a card to focus. Pointing is never a fist.</p></div></li>
+      <p>Index up, rest folded — cursor on your fingertip. Hover a card to focus. Never a fist.</p></div></li>
     <li><span class="g-icon">◉</span><div><strong>PINCH</strong>
-      <p>Pinch a card to grab &amp; carry it — release to drop, throw to fly. Quick pinch expands it. Pinch hologram to rotate.</p></div></li>
+      <p>Pinch a card to grab &amp; carry — release to drop, throw to fly. Quick pinch expands. Pinch hologram to rotate.</p></div></li>
     <li><span class="g-icon">⇔</span><div><strong>EXPAND / SHRINK</strong>
       <p>Both hands apart — expands big in one pass, no limit. Together — shrinks back in one pass. Size stays.</p></div></li>
     <li><span class="g-icon">✋</span><div><strong>FIST → OPEN HAND</strong>
-      <p>Close ALL fingers including index, hold — everything freezes. Open hand and hold a moment — proper app opens directly.</p></div></li>
+      <p>Close ALL fingers incl. index, hold — freezes. Open hand, hold a moment — proper app opens.</p></div></li>
     <li><span class="g-icon">↔</span><div><strong>OPEN-HAND SWIPE</strong>
-      <p>Open hand, swipe right for next hologram, left for previous — one clear swipe, one change. If a card is open, swipe closes it instead.</p></div></li>
+      <p>Swipe right = next hologram, left = previous. One swipe, one change. Card open? Swipe closes it.</p></div></li>
     <li><span class="g-icon">🎙</span><div><strong>VOICE</strong>
-      <p>“Jarvis, switch to human” · “show me the weather” · “open mail” · “show cards” · “close”. Jarvis listens fully, then acts — if unsure, he asks first.</p></div></li>
+      <p>“Switch to human” · “show me the weather” · “open mail” · “close”. Listens fully, then acts; unsure = asks first.</p></div></li>
+    <li><span class="g-icon">⬢</span><div><strong>SUIT UP</strong>
+      <p>“Jarvis, suit up” or pinch-hold SUIT UP — armour flies in, assembles, reactor ignites. “Explode suit” / “assemble”.</p></div></li>
+    <li><span class="g-icon">♫</span><div><strong>MUSIC</strong>
+      <p>“Play/pause music” — Aujla Song card, pinch-hold PLAY too. “Next song” opens Spotify tab.</p></div></li>
   </ul>
-  <p id="guide-tip">Tip: hand ~1 arm away, palm facing camera, good light on your hand. Keep hand near frame centre for best accuracy.</p>
+  <p id="guide-tip">Tip: hand ~1 arm away, palm to camera, good light, near frame centre.</p>
 </aside>
 
 <div id="banners"></div>
@@ -124,6 +128,24 @@
   <p id="weather-note">Live · Open-Meteo</p>
 </section>
 
+<section id="music-card" hidden aria-label="Music player">
+  <div id="music-head">
+    <span id="music-title">♫ AUJLA SONG</span>
+    <span id="music-state">LOADING PLAYER…</span>
+    <button id="music-close" type="button" aria-label="Hide music player">✕</button>
+  </div>
+  <div id="music-embed"></div>
+  <div id="music-progress"><span id="music-bar"></span></div>
+  <div id="music-controls">
+    <button id="music-toggle" type="button">▶ PLAY</button>
+    <span id="music-time">0:00 / 0:00</span>
+    <button id="music-next" type="button">NEXT ↗</button>
+  </div>
+  <p id="music-note">Spotify embed · full songs when logged into Spotify in
+     this Chrome, 30-second previews when logged out. “Next song” opens
+     Spotify in its own tab — the embed API has no next-track control.</p>
+</section>
+
 <div id="expand-hint" hidden>EXPANDED · APPS INSIDE THE HOLOGRAM — PINCH A CARD TO OPEN IT · BOTH HANDS APART TO EXPAND MORE, TOGETHER TO SHRINK</div>
 <div id="clean-hint" hidden>Say “show me the weather” · “show cards” to bring everything back · Esc</div>
 
@@ -143,6 +165,8 @@
   <div id="toolbar">
     <button id="btn-gestures" type="button">◎ GESTURES</button>
     <button id="btn-voice" type="button">🎙 VOICE</button>
+    <button id="btn-suit-up" type="button">⬢ SUIT UP</button>
+    <button id="btn-music" type="button">♫ MUSIC</button>
     <button id="btn-explode" type="button">✦ EXPLODE</button>
     <button id="btn-reset" type="button">⟳ RESET VIEW</button>
     <button id="btn-fullscreen" type="button">⛶ FULLSCREEN</button>
@@ -183,6 +207,17 @@
         “Jarvis, switch to human”, “show me the weather”, “close weather”,
         “show cards”, “show the iron suit”, “show the globe”,
         “what time is it”, “explode”, “fullscreen”.</li>
+    <li><strong>Suit up</strong> — say “Jarvis, suit up” or pinch-hold the
+        SUIT UP button: the Iron Man armour flies in from the edges and
+        assembles piece by piece onto the silhouette, the reactor ignites
+        and the eyes light. “Explode suit” separates every part in the
+        air; “assemble” (or “assemble suit”) locks them back together.</li>
+    <li><strong>Music</strong> — “play music” / “pause music” controls your
+        Aujla Song Spotify playlist in the floating music card; pinch-hold
+        its PLAY/PAUSE button by hand too. The Spotify embed API has no
+        next-track control, so “next song” honestly opens Spotify in its
+        own tab. Full songs play when you are logged into Spotify in this
+        Chrome; logged out, Spotify serves 30-second previews.</li>
   </ul>
   <button id="btn-help-close" type="button">CLOSE</button>
 </dialog>
