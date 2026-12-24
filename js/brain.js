@@ -143,7 +143,7 @@ export async function converse(cmd, history = [], recentReplies = []) {
     `He says: "${cmd}"\nJarvis replies:`;
   try {
     const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 7000);
+    const timer = setTimeout(() => ctrl.abort(), 4500);
     const r = await fetch('https://text.pollinations.ai/' + encodeURIComponent(prompt),
       { signal: ctrl.signal });
     clearTimeout(timer);
@@ -223,7 +223,7 @@ export async function extractIntent(cmd, { apps = [], models = [], history = [] 
     `Utterance: "${cmd}"\nJSON:`;
   try {
     const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 6500);
+    const timer = setTimeout(() => ctrl.abort(), 4000);
     const r = await fetch('https://text.pollinations.ai/' +
       encodeURIComponent(prompt), { signal: ctrl.signal });
     clearTimeout(timer);

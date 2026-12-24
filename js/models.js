@@ -4,8 +4,8 @@ import * as THREE from 'three';
    orange, deep red, rose — blended mesh, never plain blue. Names kept
    for call-site stability; CYAN is now the ember primary. The reactor
    core keeps a small icy centre as its one cool accent. */
-export const CYAN = 0xff8a3c, TEAL = 0xffc46b, GOLD = 0xffd166,
-             VIOLET = 0xff5a7a, CORAL = 0xff6b5a, BLUE = 0xc22e2e;
+export const CYAN = 0x6fc3d8, TEAL = 0x9fd8e8, GOLD = 0xd9a441,
+             VIOLET = 0x5a7d99, CORAL = 0xc96a4a, BLUE = 0x3d6b8a;
 
 /* Shared-material cache: the suit alone had 126 unique materials.
    Static hologram parts share by (kind,color,opacity); parts whose
@@ -74,7 +74,7 @@ function mergeStatic(root, keep = new Set()) {
 
 function arcReactor() {
   const g = new THREE.Group(), spin = [];
-  const core = solid(new THREE.SphereGeometry(0.42, 24, 18), 0xffd9a0, 0.88);
+  const core = solid(new THREE.SphereGeometry(0.30, 24, 18), 0xbfe6f2, 0.55);
   const coreGlow = solid(new THREE.SphereGeometry(0.58, 20, 14), CYAN, 0.16);
   g.add(core, coreGlow); spin.push({ o: coreGlow, axis: 'y', speed: 0.4 });
   [[1.05, CYAN, 'x', 0.55], [1.3, TEAL, 'y', -0.4], [1.55, GOLD, 'z', 0.3],

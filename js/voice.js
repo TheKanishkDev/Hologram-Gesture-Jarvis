@@ -104,11 +104,15 @@ export function pickAlternative(alts) {
 }
 
 export class VoiceEngine {
-  constructor({ onTranscript, onCommand, onState, onLevel }) {
+  constructor({ onTranscript, onCommand, onState, onLevel, onWake, onPhase }) {
     this.onTranscript = onTranscript;
     this.onCommand = onCommand;
     this.onState = onState;
     this.onLevel = onLevel;      // optional mic-level hook (0..1)
+    this.onWake = onWake;        // instant ack the moment "Jarvis" is heard (interim)
+    this.onPhase = onPhase;      // listening|awake|thinking|speaking visual state
+    this.awakeUntil = 0;         // conversation window: no repeated wake needed
+    this.wakeAckedAt = 0; this.wakeSig = ''; this.audioCtx = null;
     this.level = 0;
     this.wantListening = false;
     this.recognition = null;
@@ -146,10 +150,10 @@ export class VoiceEngine {
       if (/ryan/.test(name)) s += 45;
       if (/thomas|george|daniel|arthur|oliver|brian|christopher|eric|guy|davis|steffan|andrew/.test(name)) s += 35;
       if (/google uk english male/.test(name)) s += 40;
-      if (/natural|neural|online/.test(name)) s += 70;   // most human voice wins, accent second
+      if (/natural|neural|online/.test(name)) s += 38;
       if (/microsoft/.test(name)) s += 8;
       if (/\bmale\b/.test(name)) s += 12;
-      if (/female|zira|hazel|susan|libby|sonia|heera|aria|jenny|samantha|karen|moira|fiona|veena|priya/.test(name)) s -= 60;
+      if (/female|zira|hazel|susan|libby|sonia|heera|aria|jenny|samantha|karen|moira|fiona|veena|priya|natasha|emma|ava|michelle|ana/.test(name)) s -= 120;
       if (/compact|espeak|festival/.test(name)) s -= 30; // robotic engines
       return s;
     };
@@ -220,16 +224,55 @@ export class VoiceEngine {
     return overlap / heard.size > 0.6;
   }
 
+  earcon() { // soft two-tone "I'm listening" chime, <80ms feel
+    try {
+      this.audioCtx ||= new (window.AudioContext || window.webkitAudioContext)();
+      const ctx = this.audioCtx, t = ctx.currentTime;
+      [880, 1318].forEach((f, i) => {
+        const o = ctx.createOscillator(), g = ctx.createGain();
+        o.frequency.value = f; o.type = 'sine';
+        g.gain.setValueAtTime(0.0001, t + i * 0.07);
+        g.gain.exponentialRampToValueAtTime(0.05, t + i * 0.07 + 0.015);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + i * 0.07 + 0.16);
+        o.connect(g).connect(ctx.destination); o.start(t + i * 0.07); o.stop(t + i * 0.07 + 0.18);
+      });
+    } catch { /* earcon optional */ }
+  }
+  get awake() { return Date.now() < this.awakeUntil; }
+  noteWake(heard) {
+    // Fires on INTERIM "jarvis" — ack must feel instant, not wait for final.
+    const norm = normalizeTranscript(heard);
+    if (!/^jarvis\b/.test(norm)) return false;
+    const rest = norm.replace(/^jarvis[, ]*/, '').trim();
+    const now = Date.now();
+    this.awakeUntil = now + 90000;
+    if (now - this.wakeAckedAt < 3000) return true; // same breath, ack already given
+    this.wakeAckedAt = now; this.earcon(); this.onPhase?.('awake');
+    // Command already in same breath: don't talk over it — earcon+visual only.
+    this.onWake?.({ rest, ack: !rest });
+    return true;
+  }
   deliver(rawText, { confidence = 1 } = {}) {
     const cmd = normalizeTranscript(rawText);
     if (!cmd || cmd.length < 2 || FILLER.test(cmd)) return; // noise fragment
     const now = Date.now();
-    if (cmd === this.lastCommand.text && now - this.lastCommand.at < 3000) return;
+    if (cmd === this.lastCommand.text && cmd.split(' ').length > 2 && now - this.lastCommand.at < 1500) return;
     this.lastCommand = { text: cmd, at: now };
+    if (this.awake) this.awakeUntil = now + 90000; // follow-ups keep conversation alive
     // main.js analyzes intent before acting; confidence travels with it.
     this.onCommand?.(cmd, { confidence });
   }
 
+  armInterimSettle(text) {
+    if (!text) return;
+    this.interimText = text; clearTimeout(this.interimTimer);
+    this.interimTimer = setTimeout(() => {
+      if (this.interimText === text && !this.speaking) {
+        this.interimText = ''; this.onTranscript?.(text, true);
+        this.deliver(text, { confidence: 0.75 });
+      }
+    }, 650);
+  }
   spawn() {
     if (!this.wantListening) return;
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -255,22 +298,23 @@ export class VoiceEngine {
       }
       const heard = (final || interim).trim();
       if (!heard) return;
+      this.noteWake(heard); // instant ack even while Jarvis is speaking
       if (this.speaking || Date.now() < this.muteUntil) {
-        // Barge-in: sir talking over Jarvis (and it is not Jarvis's echo)
-        // stops Jarvis immediately and sir is heard.
-        const words = normalizeTranscript(heard).split(' ').filter(Boolean);
-        if (this.speaking && words.length >= 2 && !this.isEcho(heard)) {
+        // Barge-in: ANY real word from sir (not echo) stops Jarvis at once.
+        // Speech during the wake-ack is captured, never lost.
+        const words = normalizeTranscript(heard).split(' ').filter(w => w.length > 1);
+        if (this.speaking && words.length >= 1 && !this.isEcho(heard)) {
           this.interrupt();
           this.onTranscript?.(heard, Boolean(final));
           if (final) this.deliver(final, { confidence: finalConf });
+          else this.armInterimSettle(interim.trim());
         }
-        return; // otherwise: never hear himself, no self-reply loop
+        return;
       }
       this.onTranscript?.(heard, Boolean(final));
       if (final.trim()) {
         clearTimeout(this.interimTimer); this.interimText = '';
-        if (finalConf < 0.3 && !STRONG_COMMAND.test(normalizeTranscript(final))) return;
-        this.deliver(final, { confidence: finalConf });
+        this.deliver(final, { confidence: finalConf }); // never silently drop sir
       } else if (interim.trim()) {
         /* Chrome often never finalizes Hinglish sentences — the words
            sit in interim forever and Jarvis looks deaf. If the interim
@@ -283,12 +327,12 @@ export class VoiceEngine {
           this.interimTimer = setTimeout(() => {
             if (this.interimText === text && !this.speaking &&
                 Date.now() >= this.muteUntil &&
-                text.split(/\s+/).length >= 2) {
+                text.length >= 2) { // one-word commands count: jarvis/next/back/pause
               this.interimText = '';
               this.onTranscript?.(text, true);
               this.deliver(text, { confidence: 0.75 });
             }
-          }, 1000);
+          }, 650);
         }
       }
     };
@@ -304,7 +348,7 @@ export class VoiceEngine {
       this.onState?.('restarting');
       clearTimeout(this.restartTimer);
       // Near-instant restart; back off only if errors keep repeating.
-      const delay = Math.min(40 * 2 ** Math.min(this.errorStreak, 4), 900);
+      const delay = this.errorStreak ? Math.min(60 * 2 ** Math.min(this.errorStreak, 4), 800) : 0;
       this.restartTimer = setTimeout(() => this.spawn(), delay);
     };
     // Watchdog: if a session dies silently (no end event), revive it.
@@ -320,6 +364,7 @@ export class VoiceEngine {
   }
 
   interrupt() {
+    this.onPhase?.('awake');
     this.speakToken++;
     this.speaking = false;
     this.currentSpeech = '';
@@ -327,16 +372,16 @@ export class VoiceEngine {
     try { speechSynthesis.cancel(); } catch { /* nothing playing */ }
   }
 
-  async speak(rawText) {
+  async speak(rawText, { force = false } = {}) {
     if (!window.speechSynthesis || !rawText) return;
     // Every line is polished: "sir" at most once and not in consecutive
     // replies, short and crisp — no sir-spam, no repeated phrases.
-    const text = polishSpeech(rawText, this.lastSpoken.text);
+    const text = force ? String(rawText).trim() : polishSpeech(rawText, this.lastSpoken.text);
     if (!text) return;
     const now = Date.now();
     const norm = x => x.toLowerCase().replace(/[^a-z0-9 ]/g, '').trim();
     // Dedupe: same line, or same opening, never plays twice back-to-back.
-    if (now - this.lastSpoken.at < 15000 &&
+    if (!force && now - this.lastSpoken.at < 15000 &&
         (norm(text) === norm(this.lastSpoken.text) ||
          norm(text).split(' ').slice(0, 4).join(' ') ===
            norm(this.lastSpoken.text).split(' ').slice(0, 4).join(' ') &&
@@ -354,7 +399,7 @@ export class VoiceEngine {
     // robotic run-on, and never clip mid-sentence.
     const chunks = String(text).match(/[^.!?]+[.!?]+["']?\s*|[^.!?]+$/g)
       ?.map(c => c.trim()).filter(Boolean) || [text];
-    this.speaking = true;
+    this.speaking = true; this.onPhase?.('speaking');
     this.currentSpeech = text;
     this.muteUntil = Date.now() + 120000; // until the last chunk ends
     for (const chunk of chunks) {
@@ -363,15 +408,15 @@ export class VoiceEngine {
         const u = new SpeechSynthesisUtterance(chunk);
         u.voice = this.voice;
         u.lang = this.voice?.lang || 'en-GB';
-        u.rate = 1.09; u.pitch = 1.0; u.volume = 1; // sir's natural conversational pace
+        u.rate = 1.02; u.pitch = 0.94; u.volume = 1; // calm, measured butler pace
         u.onend = u.onerror = resolve;
         speechSynthesis.speak(u);
       });
       // No artificial pauses between sentences — natural flow like sir.
     }
     if (token !== this.speakToken) return;
-    this.speaking = false;
+    this.speaking = false; this.onPhase?.(this.awake ? 'awake' : 'listening');
     this.currentSpeech = '';
-    this.muteUntil = Date.now() + 350; // echo grace, then listen to sir again
+    this.muteUntil = Date.now() + 180; // brief echo grace only — sir may reply instantly
   }
 }

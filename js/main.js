@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { MODELS } from './models.js';
 import { GestureEngine, permissionMessage, swipeDirection } from './gestures.js';
 import { VoiceEngine } from './voice.js';
-import { converse, extractIntent } from './brain.js';
+import { converse, extractIntent, localReply } from './brain.js';
 import { analyzeIntent } from './intent.js';
 import { ModeLock } from './mode-lock.js';
 import { ExpandGesture } from './expand-gesture.js';
@@ -17,31 +17,31 @@ import { formatCountdown, describeDuration, loadNotes, saveNotes,
 const $ = id => document.getElementById(id);
 /* Floating app cards (NEXUS ring). x/y = centre % of viewport. */
 const APPS = [
-  { id:'chrome', name:'Chrome', icon:'◎', accent:'#ffd166', x:50,   y:17, depth:.55,
+  { id:'chrome', name:'Chrome', icon:'◎', accent:'#d9a441', x:50,   y:17, depth:.55,
     status:'Google · web', url:'https://www.google.com', voice:['chrome','google','browser','crome','chrom'],
     desc:'The web, sir — search, browse and open anything in Chrome.' },
-  { id:'mail', name:'Mail', icon:'✉', accent:'#ff7a6b', x:29,   y:22, depth:.85,
+  { id:'mail', name:'Mail', icon:'✉', accent:'#9fd8e8', x:29,   y:22, depth:.85,
     status:'Gmail · inbox', url:'https://mail.google.com', voice:['mail','gmail','email','inbox','mails'],
     desc:'Your Gmail inbox, sir — recruiter updates, interview mail and everything important.' },
-  { id:'youtube', name:'YouTube', icon:'▶', accent:'#ff5a5a', x:71,   y:22, depth:.85,
+  { id:'youtube', name:'YouTube', icon:'▶', accent:'#c96a4a', x:71,   y:22, depth:.85,
     status:'Videos · channel', url:'https://www.youtube.com', voice:['youtube','you tube','u tube','youtub'],
     desc:'YouTube, sir — your channel, demos and everything you watch.' },
-  { id:'whatsapp', name:'WhatsApp', icon:'☎', accent:'#ffb35c', x:21.5, y:41, depth:1,
+  { id:'whatsapp', name:'WhatsApp', icon:'☎', accent:'#6fc3d8', x:21.5, y:41, depth:1,
     status:'Chats · web', url:'https://web.whatsapp.com', voice:['whatsapp','whats app'],
     desc:'WhatsApp Web, sir — your chats on the big screen.' },
-  { id:'soulsync', name:'SoulSync', icon:'♥', accent:'#ff8fc7', x:78.5, y:41, depth:1,
+  { id:'soulsync', name:'SoulSync', icon:'♥', accent:'#9fd8e8', x:78.5, y:41, depth:1,
     status:'Live · AI platform', url:'https://soul-sync-ai-ten.vercel.app', voice:['soulsync','soul sync','soul sink','sole sync'],
     desc:'SoulSync, sir — your live AI matrimonial platform.' },
-  { id:'quorum', name:'Quorum', icon:'⬡', accent:'#ff5a7a', x:23.5, y:61, depth:.9,
+  { id:'quorum', name:'Quorum', icon:'⬡', accent:'#d9a441', x:23.5, y:61, depth:.9,
     status:'Live · Raft lab', url:'https://quorum-frontend-sand.vercel.app', voice:['quorum','forum','quorum lab'],
     desc:'Quorum, sir — five nodes, one replicated log. Your distributed consensus lab.' },
-  { id:'github', name:'GitHub', icon:'⌘', accent:'#ffe3b3', x:76.5, y:61, depth:.9,
+  { id:'github', name:'GitHub', icon:'⌘', accent:'#c8d6de', x:76.5, y:61, depth:.9,
     status:'Code · repos', url:'https://github.com/TheKanishkDev', voice:['github','git hub','get hub'],
     desc:'GitHub, sir — your repositories and code.' },
-  { id:'linkedin', name:'LinkedIn', icon:'in', accent:'#ffc46b', x:41,   y:78, depth:.7,
+  { id:'linkedin', name:'LinkedIn', icon:'in', accent:'#6fc3d8', x:41,   y:78, depth:.7,
     status:'Profile · network', url:'https://www.linkedin.com/in/kanishkagupta1609/', voice:['linkedin','linked in','link din'],
     desc:'LinkedIn, sir — your profile and professional network.' },
-  { id:'spotify', name:'Spotify', icon:'♫', accent:'#a8e063', x:59,   y:78, depth:.7,
+  { id:'spotify', name:'Spotify', icon:'♫', accent:'#7fb069', x:59,   y:78, depth:.7,
     status:'Music · playlists', url:'https://open.spotify.com', voice:['spotify','spotty fy','spot if i'],
     desc:'Spotify, sir — your music and playlists.' },
 ];
@@ -49,7 +49,7 @@ const APPS = [
 /* ---------- renderer (smoothness: capped DPR + adaptive quality) ---------- */
 const renderer = new THREE.WebGLRenderer({ canvas: $('scene'), antialias: true,
   alpha: false, powerPreference: 'high-performance', stencil: false });
-renderer.setClearColor(0x0d0305);
+renderer.setClearColor(0x04070b);
 /* DPR 1.5 at 1080p = 2880x1620 of transparent wireframe overdraw —
    the single biggest fill cost. 1.25 looks the same on a hologram
    and renders ~30% fewer pixels; adaptive tiers below go lower
@@ -58,7 +58,7 @@ const DPR_TIERS = [Math.min(devicePixelRatio || 1, 1.25), 1, 0.85, 0.7];
 let dprTier = 0, pixelRatio = DPR_TIERS[0];
 renderer.setPixelRatio(pixelRatio);
 const scene = new THREE.Scene();
-scene.fog = new THREE.FogExp2(0x0d0305, 0.045);
+scene.fog = new THREE.FogExp2(0x04070b, 0.045);
 const camera = new THREE.PerspectiveCamera(48, 1, 0.1, 100);
 camera.position.set(0, 0.15, 7.4);
 
@@ -480,6 +480,19 @@ const voice = new VoiceEngine({
       $('transcript').textContent = 'Say “Jarvis, show the globe”…';
     }, 4000);
   },
+  onWake: ({ ack }) => {
+    lastInteractionAt = Date.now();
+    document.body.classList.add('voice-awake');
+    if (ack) { const line = ACK_LINES[ackIndex++ % ACK_LINES.length];
+      $('transcript').textContent = line;
+      voice.speak(line, { force: true }); }
+  },
+  onPhase: phase => {
+    document.body.dataset.voicePhase = phase;
+    const chip = $('listening-chip');
+    chip.textContent = { awake:'◉ LISTENING — GO AHEAD', thinking:'◎ THINKING',
+      speaking:'◉ JARVIS', listening:'● LISTENING' }[phase] || '● LISTENING';
+  },
   onCommand: handleCommand,
   onState: state => {
     const map = { listening: ['LISTENING', 'ok'], restarting: ['RESTARTING', ''],
@@ -503,6 +516,10 @@ const voice = new VoiceEngine({
    Ambiguous hearing asks sir first; fragments/background do nothing.
    The human avatar appears ONLY on an explicit "switch to human". */
 let pendingIntent = null, pendingAt = 0;
+const ACK_LINES = ["Yes sir, I'm listening. Go ahead.",
+  'At your service, sir. Go ahead.', "Yes sir? I'm all ears.",
+  'Listening, sir. What do you need?'];
+let ackIndex = 0;
 const chatHistory = [];
 const recentReplies = [];
 let lastInteractionAt = 0;  // active-conversation window for follow-ups
@@ -576,6 +593,11 @@ function executeIntent(intent, raw) {
     case 'date': return voice.speak(`Today is ${new Date().toLocaleDateString('en-IN',
       { weekday: 'long', day: 'numeric', month: 'long' })}, sir.`);
     case 'stop-listening': return voice.stop();
+    case 'wake':
+      lastInteractionAt = Date.now();
+      if (Date.now() - voice.wakeAckedAt > 3000)
+        voice.speak(ACK_LINES[ackIndex++ % ACK_LINES.length], { force: true });
+      return;
     case 'greet': return voice.speak('At your command, sir.');
     case 'help': return $('help').showModal();
     case 'converse': return talkToJarvis(raw);
@@ -583,7 +605,7 @@ function executeIntent(intent, raw) {
       // Unaddressed speech is room background UNLESS sir is already in
       // conversation with Jarvis (follow-up window) or in clean human
       // mode. No random reactions to the room/TV/other people.
-      if (cleanMode || Date.now() - lastInteractionAt < 120000)
+      if (cleanMode || voice.awake || Date.now() - lastInteractionAt < 120000)
         return talkToJarvis(raw);
       return;
     default: return;   // ignore: fragments and noise never act
@@ -596,15 +618,22 @@ async function handleCommand(raw, meta = {}) {
      something (addressed / directed question / active conversation)
      → AI maps his natural words to an allowed action. Local semantic
      matching above stays instant for clear commands. */
-  const inConversation = cleanMode || Date.now() - lastInteractionAt < 120000;
+  const inConversation = cleanMode || voice.awake || Date.now() - lastInteractionAt < 120000;
   if ((intent.kind === 'converse' ||
        (intent.kind === 'converse-maybe' && inConversation)) &&
       String(raw).trim().split(/\s+/).length >= 3) {
     $('transcript').textContent = `“${raw}”`;
+    voice.onPhase?.('thinking');
     const ai = await extractIntent(raw,
       { apps: APPS, models: MODELS, history: chatHistory });
     if (ai && ai.kind !== 'converse') {
       intent = ai;
+    } else if (!ai) { // API slow/down: answer NOW locally, never double-wait
+      lastInteractionAt = Date.now();
+      const reply = localReply(raw);
+      chatHistory.push(`Sir: ${raw}`, `Jarvis: ${reply}`);
+      $('transcript').textContent = reply;
+      return voice.speak(reply);
     } else if (ai?.reply) {
       lastInteractionAt = Date.now();
       chatHistory.push(`Sir: ${raw}`, `Jarvis: ${ai.reply}`);
@@ -639,10 +668,11 @@ async function handleCommand(raw, meta = {}) {
   executeIntent(intent, raw);
 }
 
-let thinking = false;
+let thinking = false, queuedTalk = null;
 async function talkToJarvis(text) {
-  if (thinking) return;
+  if (thinking) { queuedTalk = text; return; } // never drop sir's words
   thinking = true;
+  voice.onPhase?.('thinking');
   $('transcript').textContent = 'Jarvis is thinking…';
   try {
     const reply = await converse(text, chatHistory, recentReplies);
@@ -653,7 +683,8 @@ async function talkToJarvis(text) {
     lastInteractionAt = Date.now();
     $('transcript').textContent = reply;
     voice.speak(reply);
-  } finally { thinking = false; }
+  } finally { thinking = false;
+    if (queuedTalk) { const q = queuedTalk; queuedTalk = null; talkToJarvis(q); } }
 }
 
 async function startVoice() {
